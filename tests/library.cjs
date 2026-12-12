@@ -81,6 +81,21 @@ async function check(engine, base) {
       await p.locator("#toolsDialog").screenshot({ path: "docs/images/backup.png" });
       await p.keyboard.press("Escape");
     }
+    const star = (id) => click(`#websiteGrid [data-site-id="${id}"] .card-star`);
+    const pins = () => p.locator("#favoritesGrid article").evaluateAll((cards) => cards.map((card) => card.dataset.siteId));
+    const starterPins = await pins();
+    await star("anilist");
+    await star("letterboxd");
+    assert.deepEqual(await pins(), ["chatgpt", "letterboxd", "anilist", "youtube", "spotify"]);
+    await click("[data-category=Favourites]");
+    assert.equal(await grid.count(), 6);
+    await click("[data-category=All]");
+    await star("letterboxd");
+    assert.deepEqual(await pins(), ["chatgpt", "anilist", "youtube", "spotify", "github"]);
+    await star("anilist");
+    assert.deepEqual(await pins(), starterPins);
+    console.log("five pinned cards, all favourites and promotion in library order passed");
+
     await click("[data-category=Tracking]");
     assert.equal(await grid.count(), 3);
     await p.keyboard.press("/");

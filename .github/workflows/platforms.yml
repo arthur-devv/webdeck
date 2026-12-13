@@ -19,16 +19,19 @@ jobs:
           node-version: 24
       - name: Install test tools
         run: npm ci --ignore-scripts
+      - name: Read the version from package.json
+        shell: bash
+        run: echo "WEBDECK_NAME=webdeck-$(node -p "require('./package.json').version")" >> "$GITHUB_ENV"
       - name: Build and extract ZIP
         shell: bash
         run: |
           python3 scripts/package.py
-          python3 -m zipfile -e dist/webdeck-0.2.0.zip dist/installed
+          python3 -m zipfile -e "dist/$WEBDECK_NAME.zip" dist/installed
       - name: Safari smoke test
         if: runner.os == 'macOS'
         run: |
           sudo safaridriver --enable
-          python3 tests/safari.py dist/installed/webdeck-0.2.0
+          python3 tests/safari.py "dist/installed/$WEBDECK_NAME"
       - name: Install browser
         if: always() && !cancelled()
         run: npx playwright install ${{ runner.os == 'macOS' && 'webkit' || 'chromium' }}
@@ -36,5 +39,5 @@ jobs:
         if: always() && !cancelled()
         env:
           ENGINE: ${{ runner.os == 'macOS' && 'webkit' || 'chromium' }}
-          WEBDECK_ROOT: dist/installed/webdeck-0.2.0
+          WEBDECK_ROOT: dist/installed/${{ env.WEBDECK_NAME }}
         run: npm test

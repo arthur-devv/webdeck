@@ -1,0 +1,63 @@
+name: Bug report
+description: Something in WebDeck doesn't work as expected
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a problem.
+
+        **Please keep your data private.** Reproduce the problem with the starter deck or cards that use `example.com`. Do not attach real backups, personal URLs or screenshots of your own library. Report security problems [privately](https://github.com/arthur-devv/arthur-devv/security/advisories/new) instead.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Describe the problem and what you expected to happen instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Start from a fresh browser profile or private window if you can.
+      placeholder: |
+        1. Open WebDeck with the starter deck
+        2. Click …
+        3. See …
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where are you using WebDeck?
+      options:
+        - Hosted site (arthur-devv.github.io/webdeck)
+        - Self-hosted release archive
+        - Local checkout of the repository
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: WebDeck version
+      description: Shown in the README of the release you downloaded. Leave blank for the hosted site.
+      placeholder: "0.2.0"
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and version
+      placeholder: Firefox 133
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system and device
+      placeholder: Windows 11 desktop, iPhone 15 with iOS 18, …
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else?
+      description: Console errors, screen reader or zoom settings, or whether it worked in another browser.

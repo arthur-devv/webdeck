@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/arthur-devv/arthur-devv/security/advisories/new
+    about: Report privately and start the title with [WebDeck]. Do not open a public issue.
+  - name: Ask a question or share an idea
+    url: https://github.com/arthur-devv/webdeck/discussions
+    about: Questions, ideas and compatibility reports

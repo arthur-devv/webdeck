@@ -11,4 +11,4 @@
 - Offer an exact restore option for people who want to reproduce order and deletions alongside the existing merge.
 - Expand repeatable browser coverage based on the compatibility reports received.
 
-[Discuss priorities](https://github.com/arthur-devv/webdeck/discussions) or [choose a starter task](CONTRIBUTING.md#good-first-issues). No release dates are promised.
+[Discuss priorities](https://github.com/arthur-devv/webdeck/discussions) or [choose a starter task](CONTRIBUTING.md#find-something-to-work-on). No release dates are promised.

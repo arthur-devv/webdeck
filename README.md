@@ -51,7 +51,7 @@ Serve the extracted website on a static HTTPS host or [run it locally](INSTALL.m
 
 ## Contributing
 
-[Contributing](CONTRIBUTING.md) explains the code layout, test suite and beginner tasks. Pick a [good first issue](https://github.com/arthur-devv/webdeck/issues?q=is%3Aopen+label%3A%22good+first+issue%22) or join [Discussions](https://github.com/arthur-devv/webdeck/discussions). Keep personal backups private.
+Contributions are welcome, including your first one. Browse the [good first issues](https://github.com/arthur-devv/webdeck/issues?q=is%3Aopen+is%3Aissue+label%3A%22good+first+issue%22+no%3Aassignee) for small, well-scoped tasks or [help wanted](https://github.com/arthur-devv/webdeck/issues?q=is%3Aopen+is%3Aissue+label%3A%22help+wanted%22+no%3Aassignee) for larger ones, and comment on an issue before you start. The [contributing guide](CONTRIBUTING.md) covers local setup, the test suite and what a pull request needs. Ideas and questions are welcome in [Discussions](https://github.com/arthur-devv/webdeck/discussions). Keep personal backups private.
 
 ## Licence, artwork and branding
 

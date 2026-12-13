@@ -1,23 +1,81 @@
 # Contributing to WebDeck
 
-Feedback and synthetic test cases are welcome. Submit only work you can share under the [MIT licence](LICENSE). Provide authorship and licence details for artwork. Do not include third-party logos or personal data.
+Thanks for helping improve WebDeck. Bug reports, tests, documentation and code are all welcome, and no previous open-source experience is needed.
 
-## Local development
+Submit only work you can share under the [MIT licence](LICENSE). Provide authorship and licence details for artwork. Do not include third-party logos or personal data.
 
-Follow [Local hosting](INSTALL.md#run) in a checkout. Edit the files and refresh. The DOM and dialogs live in index.html, presentation in style.css and starter data, local storage, rendering and event handlers in script.js. Keep the v3 storage key compatible. Use a fresh browser profile for starter data changes.
+## Find something to work on
 
-For automated tests use Node.js 20+ and npm. Run `npm ci`, `npx playwright install chromium firefox` and `npm test`. Tests start a temporary loopback server under a subdirectory and use disposable profiles. tests/logos.cjs serves fake websites on other loopback ports to cover logo lookup, custom logos, fallbacks and the offline cache without contacting real services. Set `SCREENSHOTS=1` to refresh the two README images from Chromium. The suite keeps logo lookups offline, so those images show the built-in illustrations. Run `python3 scripts/package.py` with Python 3.10+ to build both archives and SHA256SUMS in dist. Set WEBDECK_ROOT to the extracted directory when running npm test to exercise a package.
+- [**Good first issues**](https://github.com/arthur-devv/webdeck/issues?q=is%3Aopen+is%3Aissue+label%3A%22good+first+issue%22+no%3Aassignee) are small, self-contained and list the files involved.
+- [**Help wanted**](https://github.com/arthur-devv/webdeck/issues?q=is%3Aopen+is%3Aissue+label%3A%22help+wanted%22+no%3Aassignee) issues are larger or need more context.
+- Filter by area with the [accessibility](https://github.com/arthur-devv/webdeck/labels/accessibility), [testing](https://github.com/arthur-devv/webdeck/labels/testing), [performance](https://github.com/arthur-devv/webdeck/labels/performance) and [documentation](https://github.com/arthur-devv/webdeck/labels/documentation) labels.
 
-For platform checks, the manually triggered Packaged browser checks workflow runs the extracted ZIP on Windows and macOS. For WebKit locally, install it with `npx playwright install webkit` and set `ENGINE=webkit` when running npm test. The separate Safari smoke test requires macOS with Safari automation enabled.
+Issues labelled **bug** describe behaviour that has been reproduced. Issues labelled **enhancement** are proposed improvements, so the details are open to discussion.
 
-## Website deployment
+Comment on an issue before you start so two people don't work on the same thing. If you stop, say so and someone else can pick it up. For broad changes or new features without an issue, start a [Discussion](https://github.com/arthur-devv/webdeck/discussions) first.
 
-The WebDeck website workflow is manual. Leave **publish** unchecked to test and stage a Pages artifact without deploying. To deploy an approved version, configure Pages with GitHub Actions as the source, then run that workflow on the public main branch with **publish** checked. It tests the same static files included in the self-hosting archives. Node and Python are build and test tools only.
+## Code layout
 
-## Good first issues
+WebDeck is a static site with no build step or runtime dependencies.
 
-1. **Cover sidebar counts.** Add checks for zero, one and two cards in tests/library.cjs. Verify “1 website” and the plural form in both the sidebar and library heading.
-2. **Document browser zoom.** Test 200% zoom in a fresh desktop profile. Record browser version, viewport, how to reach categories and whether save and cancel remain visible. Add a short guide note or a minimal bug report if a control is unreachable.
-3. **Test the fifth pin boundary.** Star two more starter cards. Assert five pinned cards and six results in the Favourites category. Unstar one pinned card and verify the next favourite appears.
+| File | Contents |
+| --- | --- |
+| `index.html` | Page structure, the website editor and Library tools dialogs |
+| `style.css` | All presentation |
+| `script.js` | Starter data, local storage, rendering, logos and event handlers |
+| `sw.js` | Service worker for the offline cache |
+| `tests/library.cjs` | Browser tests for the library, editor, backups and storage edge cases |
+| `tests/logos.cjs` | Browser tests for website logos, using fake local websites |
 
-Discuss broad changes first. Keep each pull request focused, explain how to reproduce the original behaviour and include the tests you ran. Use example.com in fixtures. Report security concerns [privately](SECURITY.md).
+Keep the `webdeck-library-v3` storage format compatible. People's existing libraries must keep loading.
+
+## Run WebDeck locally
+
+Follow [Local hosting](INSTALL.md#run) in a checkout: run `python3 -m http.server 8000 --bind 127.0.0.1` in the repository folder and open http://127.0.0.1:8000/. Edit the files and refresh. Use a fresh browser profile or a private window when you change starter data.
+
+## Run the tests
+
+You need Node.js 20 or later and npm.
+
+```sh
+npm ci
+npx playwright install chromium firefox
+npm test
+```
+
+`npm test` checks the JavaScript syntax, then runs both browser suites in Chromium and Firefox. Tests start a temporary loopback server under a subdirectory and use disposable profiles. `tests/logos.cjs` serves fake websites on other loopback ports, so no test contacts a real service.
+
+Useful options:
+
+- `ENGINE=chromium npm test` runs a single browser (`chromium`, `firefox` or `webkit`). Install WebKit first with `npx playwright install webkit`.
+- `SCREENSHOTS=1 npm test` refreshes the two README images from Chromium.
+- `WEBDECK_ROOT=<folder> npm test` tests an extracted release archive. Build one with `python3 scripts/package.py` (Python 3.10+). The archives and `SHA256SUMS` are written to `dist`.
+
+The Safari smoke test in `tests/safari.py` needs macOS with Safari automation enabled.
+
+## Testing requirements
+
+- Bug fixes include a test that fails before the fix and passes after it.
+- New behaviour includes tests for the main path and important edge cases.
+- Use `example.com` and synthetic cards in fixtures. Never use real libraries, backups or personal URLs.
+- Run `npm test` before opening a pull request and mention the browsers you ran it in.
+
+Every pull request and every push to `main` runs the **Tests** workflow, which runs `npm test` in Chromium and Firefox on Linux. A pull request is ready to merge when that check passes.
+
+## Pull requests
+
+- Keep each pull request focused on one issue, and link it with `Fixes #123`.
+- Explain how to reproduce the original behaviour and how you checked the change.
+- Update the user guide, README or INSTALL.md when you change visible behaviour.
+- Include screenshots for visual changes, taken with the starter deck only.
+
+The pull request template has a short checklist. Report security concerns [privately](SECURITY.md), never in public issues.
+
+## Maintainer workflows
+
+These run only when started from the Actions tab.
+
+- **Packaged browser checks** builds the ZIP and runs the suite on Windows (Chromium) and macOS (WebKit and Safari). The archive name comes from the version in `package.json`.
+- **WebDeck website** tests and stages a GitHub Pages artifact from the same files as the self-hosting archives. Leave **publish** unchecked to stage without deploying. To deploy, configure Pages with GitHub Actions as the source, then run the workflow on `main` with **publish** checked.
+
+Node and Python are build and test tools only. They are not needed to use WebDeck.

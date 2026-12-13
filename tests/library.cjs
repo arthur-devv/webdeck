@@ -96,6 +96,40 @@ async function check(engine, base) {
     assert.deepEqual(await pins(), starterPins);
     console.log("five pinned cards, all favourites and promotion in library order passed");
 
+    const originalLibrary = await p.evaluate((k) => localStorage.getItem(k), key);
+    for (const [count, expected] of [
+      [0, "0 websites"],
+      [1, "1 website"],
+      [2, "2 websites"],
+    ]) {
+      const cards = Array.from({ length: count }, (_, index) => ({
+        id: `synthetic-${count}-${index}`,
+        name: `Synthetic ${index + 1}`,
+        category: "Testing",
+        url: `https://example.com/${index + 1}`,
+      }));
+      await p.evaluate(
+        ([storageKey, sites]) => localStorage.setItem(storageKey, JSON.stringify(sites)),
+        [key, cards],
+      );
+      await p.reload();
+      assert.equal(await p.locator("#libraryCount").textContent(), expected);
+      assert.equal(await p.locator("#resultCount").textContent(), expected);
+      assert.equal(await grid.count(), count);
+      assert.equal(await p.locator("#searchInput").inputValue(), "");
+      assert.equal(await p.locator('[data-category="All"]').getAttribute("aria-pressed"), "true");
+    }
+    await p.evaluate(
+      ([storageKey, original]) =>
+        original === null
+          ? localStorage.removeItem(storageKey)
+          : localStorage.setItem(storageKey, original),
+      [key, originalLibrary],
+    );
+    await p.reload();
+    assert.equal(await grid.count(), 17);
+    console.log("zero, one and two library counts use correct singular and plural labels");
+
     await click("[data-category=Tracking]");
     assert.equal(await grid.count(), 3);
     await p.keyboard.press("/");

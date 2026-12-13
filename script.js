@@ -1186,7 +1186,11 @@ form.addEventListener("submit", async (event) => {
       color: chosenColor,
       secondary: existing.secondary || chosenColor,
       tertiary: existing.tertiary || chosenColor,
-      description: existing.description || `Open ${$("#siteName").value.trim()} from your WebDeck library.`,
+      description:
+        !existing.description ||
+        existing.description === `Open ${existing.name} from your WebDeck library.`
+          ? `Open ${$("#siteName").value.trim()} from your WebDeck library.`
+          : existing.description,
       favorite: existing.favorite || false,
       openedAt: existing.openedAt || 0,
     });

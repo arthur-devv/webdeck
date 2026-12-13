@@ -181,6 +181,15 @@ async function check(engine, base) {
     await click(".save-site-button");
     await click("[data-category=Testing]");
     assert.equal(await first.locator("h3").textContent(), "Example edited");
+    assert.equal(
+      (await read()).at(-1).description,
+      "Open Example edited from your WebDeck library.",
+      "renaming a card regenerates its auto-generated description with the new name"
+    );
+    assert.equal(
+      await first.locator(".card-description").textContent(),
+      "Open Example edited from your WebDeck library."
+    );
     assert.match((await read()).at(-1).artwork, /^data:image\/png/);
     for (const launch of [
       () => first.locator("a").click(),
@@ -240,12 +249,21 @@ async function check(engine, base) {
     await p.reload();
     assert.equal(await grid.count(), 0);
     const legacy = [
-      { id: "claude", name: "My card", url: "https://example.com/", category: "Custom", favorite: true },
+      { id: "claude", name: "My card", url: "https://example.com/", category: "Custom", favorite: true, description: "A custom description that must survive a rename" },
     ];
     await p.evaluate(([k, data]) => localStorage.setItem(k, JSON.stringify(data)), [key, legacy]);
     await p.reload();
     assert.equal(await first.locator("h3").textContent(), "My card");
     assert.deepEqual(await read(), legacy);
+    await menu("edit");
+    await p.fill("#siteName", "My renamed card");
+    await click(".save-site-button");
+    assert.equal(await first.locator("h3").textContent(), "My renamed card");
+    assert.equal(
+      (await read())[0].description,
+      "A custom description that must survive a rename",
+      "a custom (non-auto) description is preserved when the card is renamed"
+    );
     p.once("dialog", (d) => d.accept());
     await menu("delete");
     await p.reload();

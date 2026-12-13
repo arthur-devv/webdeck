@@ -138,7 +138,17 @@ async function check(engine, base) {
     assert.equal(await grid.count(), 17);
     console.log("zero, one and two library counts use correct singular and plural labels");
 
+    for (const [query, name] of [["vscode", "VS Code Web"], ["  MAIL.GOOGLE  ", "Gmail"]]) {
+      await p.fill("#searchInput", query);
+      assert.equal(await grid.count(), 1);
+      assert.equal(await first.locator("h3").textContent(), name);
+    }
+    await click("#clearSearch");
     await click("[data-category=Tracking]");
+    await p.fill("#searchInput", "mail.google");
+    assert.equal(await grid.count(), 0);
+    await p.fill("#searchInput", "");
+    await p.keyboard.press("Escape");
     assert.equal(await grid.count(), 3);
     await p.keyboard.press("/");
     await p.keyboard.type("anime");

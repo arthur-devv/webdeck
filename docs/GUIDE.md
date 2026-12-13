@@ -1,6 +1,6 @@
 # Using WebDeck
 
-Select a category in the sidebar, or open the menu on a narrow screen. Search filters the current category. Use **All websites** and clear the query to return to the full grid. Compact changes card size. Sorting and density persist in this browser.
+Select a category in the sidebar, or open the menu on a narrow screen. Search matches names, categories, descriptions and domains within the current category. Use **All websites** and clear the query to return to the full grid. Compact changes card size. Sorting and density persist in this browser.
 
 Choose **Library order** to rearrange cards. Drag the dotted handle before or after a neighbour, or focus it with Tab and press an arrow key to swap with the previous or next visible card. The pinned row follows library order.
 

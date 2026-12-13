@@ -825,7 +825,7 @@ function renderLibrary() {
       activeCategory === "All" ||
       (activeCategory === "Favourites" ? site.favorite : site.category === activeCategory);
     return (
-      categoryMatch && `${site.name} ${site.category} ${site.description || ""}`.toLowerCase().includes(query)
+      categoryMatch && `${site.name} ${site.category} ${site.description || ""} ${siteDomain(site.url)}`.toLowerCase().includes(query)
     );
   });
   if (sortMode === "name") visibleSites.sort((a, b) => a.name.localeCompare(b.name));

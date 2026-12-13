@@ -18,7 +18,7 @@ Put your watchlists, development tools and favourite sites on one shelf. Open a 
 
 ## Features
 
-- **Find a site.** Filter by category or search names, categories and descriptions.
+- **Find a site.** Filter by category or search names, categories, descriptions and domains.
 - **Pin favourites.** Keep the first five above the grid and see the rest under Favourites.
 - **Arrange the shelf.** Drag cards, move them with arrow keys or sort by name, category or favourite status.
 - **See real logos.** Each card loads its website’s own high-resolution icon, keeps it cached for offline use and falls back to a built-in illustration.

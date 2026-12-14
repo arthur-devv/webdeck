@@ -246,6 +246,47 @@ async function check(engine, base) {
     await p.waitForSelector("#toolsDialog", { state: "hidden" });
     assert.equal((await read()).length, 18);
     assert.equal((await read()).at(-1).name, "URL match");
+    // The ••• menu works as a menu button from the keyboard.
+    const menuButton = first.locator(".card-menu-button"),
+      cardMenu = p.locator("#cardMenu");
+    assert.equal(await menuButton.getAttribute("aria-haspopup"), "menu");
+    assert.equal(await menuButton.getAttribute("aria-expanded"), "false");
+    await menuButton.focus();
+    await p.keyboard.press("Enter");
+    assert.equal(await menuButton.getAttribute("aria-expanded"), "true");
+    const focusedAction = () => p.evaluate(() => document.activeElement.dataset.action);
+    assert.equal(await focusedAction(), "open");
+    await p.keyboard.press("ArrowDown");
+    assert.equal(await focusedAction(), "favorite");
+    await p.keyboard.press("ArrowUp");
+    await p.keyboard.press("ArrowUp");
+    assert.equal(await focusedAction(), "delete");
+    await p.keyboard.press("Home");
+    assert.equal(await focusedAction(), "open");
+    await p.keyboard.press("Escape");
+    assert.ok(await cardMenu.isHidden());
+    assert.equal(await menuButton.getAttribute("aria-expanded"), "false");
+    assert.ok(await menuButton.evaluate((el) => el === document.activeElement));
+    await p.keyboard.press("Enter");
+    await p.keyboard.press("Tab");
+    assert.ok(await cardMenu.isHidden());
+    assert.equal(await p.locator("dialog[open]").count(), 0);
+    await menuButton.focus();
+    await p.keyboard.press("Enter");
+    await p.keyboard.press("ArrowDown");
+    await p.keyboard.press("Enter");
+    assert.ok(await cardMenu.isHidden());
+    assert.ok(await first.locator(".card-menu-button").evaluate((el) => el === document.activeElement));
+    p.once("dialog", (d) => d.accept());
+    await first.locator(".card-menu-button").focus();
+    await p.keyboard.press("Enter");
+    await p.keyboard.press("End");
+    await p.keyboard.press("Enter");
+    assert.equal(await grid.count(), 17, "a keyboard user can delete from the menu");
+    assert.ok(
+      await p.evaluate(() => document.activeElement.classList.contains("card-menu-button")),
+      "focus lands on a card button after a delete",
+    );
     console.log("add, upload, favourite, edit, launch, move, delete, export and import passed");
     await p.setViewportSize({ width: 390, height: 844 });
     await click("#menuButton");

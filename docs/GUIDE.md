@@ -9,6 +9,7 @@ Choose **Library order** to rearrange cards. Drag the dotted handle before or af
 | / | Focus search |
 | Esc | Leave search or dismiss an open dialog, menu or sidebar |
 | 1–9 | Open the numbered visible result when outside an input or dialog |
+| ↑ ↓ Home End | Move between the items of an open card ••• menu. Esc or Tab closes it and returns to the ••• button |
 
 Use **Add website** with a full HTTP or HTTPS URL. Type a new category or select one. All and Favourites are reserved. Remote artwork contacts its provider when displayed.
 

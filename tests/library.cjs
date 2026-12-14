@@ -161,6 +161,71 @@ async function check(engine, base) {
     assert.equal(await first.locator(".card-category").textContent(), "Creative");
     await p.selectOption("#sortSelect", "favorites");
     assert.ok(await first.locator(".card-star.active").count());
+
+    const preferencesKey = "webdeck-view-preferences-v1";
+    const originalRecentLibrary = await p.evaluate((k) => localStorage.getItem(k), key);
+    const originalRecentPreferences = await p.evaluate((k) => localStorage.getItem(k), preferencesKey);
+    const recentFixture = [
+      { id: "opened-old", name: "Older", category: "Testing", url: "https://example.com/", openedAt: 100 },
+      { id: "opened-new", name: "Newer", category: "Testing", url: "https://example.com/", openedAt: 200 },
+      { id: "never-b", name: "Never B", category: "Testing", url: "https://example.com/", openedAt: 0 },
+      { id: "never-a", name: "Never A", category: "Testing", url: "https://example.com/", openedAt: 0 },
+    ];
+    await p.evaluate(
+      ([libraryKey, viewKey, sites]) => {
+        localStorage.setItem(libraryKey, JSON.stringify(sites));
+        localStorage.setItem(viewKey, JSON.stringify({ sortMode: "library", compactView: false, websiteLogos: false }));
+      },
+      [key, preferencesKey, recentFixture],
+    );
+    await p.reload();
+    const orderedIds = () => p.locator("#websiteGrid article").evaluateAll((cards) => cards.map((card) => card.dataset.siteId));
+    assert.equal(await p.inputValue("#sortSelect"), "library");
+    await p.selectOption("#sortSelect", "recent");
+    await p.reload();
+    assert.equal(await p.inputValue("#sortSelect"), "recent");
+    assert.deepEqual(await orderedIds(), ["opened-new", "opened-old", "never-a", "never-b"]);
+    assert.equal(await p.locator("#websiteGrid .card-drag").count(), 0);
+
+    const openedTabPromise = p.context().waitForEvent("page", { timeout: 6000 });
+    await p.locator('#websiteGrid article[data-site-id="never-a"] .card-open-link').click();
+    const openedTab = await openedTabPromise;
+    await openedTab.waitForURL("https://example.com/");
+    await openedTab.close();
+    await p.waitForFunction(() => document.querySelector("#websiteGrid article")?.dataset.siteId === "never-a");
+    assert.deepEqual(await orderedIds(), ["never-a", "opened-new", "opened-old", "never-b"]);
+    assert.ok((await read()).find((site) => site.id === "never-a").openedAt > 0);
+
+    await click("#libraryToolsButton");
+    const recentDownloadPromise = p.waitForEvent("download");
+    await click("#exportLibraryButton");
+    const recentDownload = await recentDownloadPromise;
+    const recentBackup = JSON.parse(fs.readFileSync(await recentDownload.path(), "utf8"));
+    assert.equal(recentBackup.preferences.sortMode, "recent");
+    await click("#toolsClose");
+    await p.selectOption("#sortSelect", "name");
+    await click("#libraryToolsButton");
+    await p.setInputFiles("#importLibraryInput", {
+      name: "recent-backup.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(recentBackup)),
+    });
+    await p.waitForSelector("#toolsDialog", { state: "hidden" });
+    assert.equal(await p.inputValue("#sortSelect"), "recent");
+    await p.reload();
+    assert.equal(await p.inputValue("#sortSelect"), "recent");
+    assert.deepEqual(await orderedIds(), ["never-a", "opened-new", "opened-old", "never-b"]);
+
+    await p.evaluate(
+      ([libraryKey, viewKey, library, preferences]) => {
+        library === null ? localStorage.removeItem(libraryKey) : localStorage.setItem(libraryKey, library);
+        preferences === null ? localStorage.removeItem(viewKey) : localStorage.setItem(viewKey, preferences);
+      },
+      [key, preferencesKey, originalRecentLibrary, originalRecentPreferences],
+    );
+    await p.reload();
+    console.log("recently opened sorting, launch reordering and preference backup round-trip passed");
+
     await click("#densityToggle");
     await p.reload();
     assert.equal(await p.inputValue("#sortSelect"), "favorites");

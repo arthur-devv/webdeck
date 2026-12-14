@@ -276,7 +276,7 @@ const nav = $("#categoryNav"),
   toast = $("#toast"),
   sortSelect = $("#sortSelect"),
   densityToggle = $("#densityToggle");
-const sortModes = ["library", "name", "category", "favorites"];
+const sortModes = ["library", "name", "category", "favorites", "recent"];
 let storageLocked = false;
 let storedSnapshot = null;
 let websites = loadLibrary();
@@ -833,6 +833,8 @@ function renderLibrary() {
     visibleSites.sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name));
   if (sortMode === "favorites")
     visibleSites.sort((a, b) => Number(b.favorite) - Number(a.favorite) || a.name.localeCompare(b.name));
+  if (sortMode === "recent")
+    visibleSites.sort((a, b) => (Number(b.openedAt) || 0) - (Number(a.openedAt) || 0) || a.name.localeCompare(b.name));
   grids.all.innerHTML = visibleSites.map((site, index) => renderCard(site, index, true)).join("");
   hydrateCards(grids.all);
   grids.all.hidden = !visibleSites.length;
@@ -893,6 +895,9 @@ function markSiteOpened(id, card = null) {
     setTimeout(() => card.classList.remove("is-launching"), 450);
   }
   showToast(`Opening ${site.name}`);
+  setTimeout(() => {
+    if (sortMode === "recent") renderLibrary();
+  }, 0);
 }
 function openSite(site) {
   if (!site) return;

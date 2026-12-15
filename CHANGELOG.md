@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Import bookmarks from Chrome, Edge, Firefox or Safari, with a choice of folders.
+- Press Enter in search to open the first result.
+- Deleting a card no longer asks first. It can be undone instead.
+- Cards have an editable description.
+- Addresses can be typed without `https://`, and adding a website twice asks first.
+- The favourites count includes every favourite, and search says which category it looked in.
 - Open WebDeck tabs stay in sync instead of becoming read-only, and editing conflicts are explained before anything is replaced.
 - A card that cannot be read no longer locks the whole library. It is hidden and kept, and Library tools can download the original data.
 - Uploaded logos and artwork moved from `localStorage` to IndexedDB, so they no longer use up the library’s space. Existing uploads move automatically. Version 0.2.0 cannot read a library after its uploads have moved, so export a backup first if you self-host and might go back.

@@ -29,6 +29,216 @@ const server = http.createServer((req, res) => {
   });
 });
 
+// Adding, finding and restoring websites, each in a clean profile.
+async function checkBasics(browser, base) {
+  const context = await browser.newContext({ reducedMotion: "reduce", serviceWorkers: "block" });
+  try {
+    await context.route("**/*", (route) => {
+      const url = route.request().url();
+      if (url.startsWith(base)) return route.continue();
+      return url.startsWith("https://example.com/") ? route.fulfill({ body: "Example" }) : route.abort();
+    });
+    const p = await context.newPage();
+    p.setDefaultTimeout(12000);
+    const errors = [];
+    p.on("pageerror", (e) => errors.push(e.message));
+    const read = () => p.evaluate((k) => JSON.parse(localStorage.getItem(k)), key);
+    const names = () => p.locator("#websiteGrid h3").allTextContents();
+    const seed = async (sites) => {
+      await p.evaluate(([k, v]) => localStorage.setItem(k, JSON.stringify(v)), [key, sites]);
+      await p.reload();
+    };
+    const site = (name, extra = {}) => ({ id: name, name, category: "Testing", url: `https://example.com/${name}`, ...extra });
+    await p.goto(base);
+
+    // The count covers every favourite, not only the five cards on show.
+    await seed(Array.from({ length: 7 }, (_, i) => site(`fav${i}`, { favorite: true })));
+    assert.equal(await p.locator("#favoritesGrid article").count(), 5);
+    assert.equal(await p.textContent("#favoritesCount"), "5 of 7 favourites");
+    await p.locator("#websiteGrid .card-star").first().click();
+    await p.locator("#websiteGrid .card-star").nth(1).click();
+    assert.equal(await p.textContent("#favoritesCount"), "5 pinned");
+
+    // Search describes the category it looked in and offers the rest.
+    await seed([site("alpha"), site("beta", { category: "Other" }), site("alphabet", { category: "Other" })]);
+    await p.click('[data-category="Other"]');
+    await p.fill("#searchInput", "alpha");
+    assert.equal(await p.textContent("#librarySubtitle"), "1 match in Other, 1 more elsewhere.");
+    await p.click('[data-category="Testing"]');
+    await p.fill("#searchInput", "beta");
+    assert.equal(await p.textContent("#emptyText"), "1 website matches outside Testing.");
+    await p.click("#clearFilters");
+    assert.equal(await p.inputValue("#searchInput"), "beta");
+    assert.deepEqual(await names(), ["beta"]);
+    assert.equal(await p.textContent("#librarySubtitle"), "1 match across your library.");
+
+    // Enter opens the first result and nothing when there is none.
+    const popup = context.waitForEvent("page");
+    await p.press("#searchInput", "Enter");
+    const tab = await popup;
+    await tab.waitForURL("https://example.com/beta");
+    await tab.close();
+    await p.fill("#searchInput", "nothing like this");
+    await p.press("#searchInput", "Enter");
+    await p.fill("#searchInput", "");
+    await p.press("#searchInput", "Enter");
+    await p.waitForTimeout(200);
+    assert.equal(context.pages().length, 1);
+    console.log("favourite counts, category search messages and Enter to open passed");
+
+    // Deleting is immediate and can be undone with the button or the keyboard.
+    const remove = async (id) => {
+      const card = p.locator(`#websiteGrid [data-site-id="${id}"]`);
+      await card.hover();
+      await card.locator(".card-menu-button").click();
+      await p.click("[data-action=delete]");
+    };
+    const before = await read();
+    await remove("beta");
+    assert.deepEqual(await names(), ["alpha", "alphabet"]);
+    await p.click("#toast button");
+    await p.locator("#toast", { hasText: "beta restored" }).waitFor();
+    assert.deepEqual(await names(), ["alpha", "beta", "alphabet"]);
+    assert.deepEqual((await read()).map((item) => item.url), before.map((item) => item.url));
+    await remove("alpha");
+    await remove("alphabet");
+    await p.keyboard.press("Control+z");
+    await p.locator("#toast", { hasText: "alphabet restored" }).waitFor();
+    await p.keyboard.press("Control+z");
+    await p.locator("#toast", { hasText: "alpha restored" }).waitFor();
+    assert.deepEqual(await names(), ["alpha", "beta", "alphabet"]);
+    console.log("undo after delete passed");
+
+    // Addresses, descriptions and duplicates in the editor.
+    const fill = async (name, url, description = "") => {
+      await p.click("#addSiteButton");
+      await p.fill("#siteName", name);
+      await p.fill("#siteUrl", url);
+      await p.fill("#siteDescription", description);
+      await p.click(".save-site-button");
+    };
+    for (const [typed, saved] of [
+      ["example.com", "https://example.com/"],
+      ["www.example.com/path", "https://www.example.com/path"],
+      ["http://example.com/plain", "http://example.com/plain"],
+      ["localhost:8000", "http://localhost:8000/"],
+      ["nas.example.com:5001/app", "https://nas.example.com:5001/app"],
+    ]) {
+      await fill("Typed", typed);
+      await p.waitForSelector("#siteDialog", { state: "hidden" });
+      assert.equal((await read()).at(-1).url, saved);
+    }
+    const count = (await read()).length;
+    for (const typed of ["javascript:alert(1)", "https://user:pass@example.com", "user@example.com", "mailto:a@example.com", "word"]) {
+      await fill("Refused", typed);
+      await p.locator("#siteDialog #toast", { hasText: "Enter an http or https website address" }).waitFor();
+      await p.click("#cancelSiteButton");
+    }
+    assert.equal((await read()).length, count);
+
+    const answer = async (accept) => {
+      const asked = p.waitForEvent("dialog");
+      const filled = fill("Twice", "example.com");
+      const question = await asked;
+      assert.match(question.message(), /already in your library/);
+      await (accept ? question.accept() : question.dismiss());
+      await filled;
+    };
+    await answer(false);
+    assert.ok(await p.isVisible("#siteDialog"), "declining keeps what was typed");
+    await p.click("#cancelSiteButton");
+    assert.equal((await read()).length, count);
+    await answer(true);
+    await p.waitForSelector("#siteDialog", { state: "hidden" });
+    assert.equal((await read()).length, count + 1);
+
+    await fill("Described", "example.com/described", "Ferry timetable");
+    await p.waitForSelector("#siteDialog", { state: "hidden" });
+    await p.fill("#searchInput", "ferry");
+    assert.deepEqual(await names(), ["Described"]);
+    const edit = async () => {
+      await p.locator("#websiteGrid article").first().hover();
+      await p.locator("#websiteGrid .card-menu-button").first().click();
+      await p.click("[data-action=edit]");
+    };
+    await edit();
+    assert.equal(await p.inputValue("#siteDescription"), "Ferry timetable");
+    await p.fill("#siteDescription", "");
+    await p.click(".save-site-button"); // editing never asks about duplicates
+    await p.waitForSelector("#siteDialog", { state: "hidden" });
+    assert.equal((await read()).at(-1).description, "Open Described from your WebDeck library.");
+    await p.fill("#searchInput", "described");
+    await edit();
+    assert.equal(await p.inputValue("#siteDescription"), "", "the automatic text is not offered for editing");
+    await p.click("#cancelSiteButton");
+    console.log("short addresses, duplicate warnings and descriptions passed");
+
+    // Bookmarks: nested folders, a description between a folder and its list,
+    // repeats, bookmarklets and markup in names.
+    await seed([site("kept", { category: "Music" })]);
+    const bookmarks = `<!DOCTYPE NETSCAPE-Bookmark-file-1>
+<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8"><TITLE>Bookmarks</TITLE><H1>Bookmarks</H1>
+<DL><p>
+  <DT><H3 PERSONAL_TOOLBAR_FOLDER="true">Bookmarks bar</H3>
+  <DL><p>
+    <DT><A HREF="https://example.com/bar">Bar</A>
+    <DT><H3>music</H3>
+    <DL><p>
+      <DT><A HREF="https://example.com/song">Song &amp; dance</A>
+      <DT><A HREF="https://example.com/kept">Already saved</A>
+      <DT><A HREF="javascript:alert(1)">Bookmarklet</A>
+    </DL><p>
+    <DT><A HREF="https://example.com/after">After the folder</A>
+  </DL><p>
+  <DT><H3>Recipes</H3><DD>Things to cook
+  <DL><p>
+    <DT><A HREF="https://example.com/soup">&lt;img src=x onerror=window.hacked=1&gt;</A><DD>Tasty
+    <DT><A HREF="https://example.com/bar">Repeated</A>
+  </DL><p>
+  <DT><H3>All</H3>
+  <DL><p><DT><A HREF="https://example.com/reserved">Reserved</A></DL><p>
+  <DT><A HREF="https://example.com/loose"></A>
+</DL><p>`;
+    const choose = async (text) => {
+      await p.click("#libraryToolsButton");
+      await p.setInputFiles("#importBookmarksInput", { name: "bookmarks.html", mimeType: "text/html", buffer: Buffer.from(text) });
+    };
+    await choose(bookmarks);
+    await p.waitForSelector("#bookmarksDialog[open]");
+    assert.deepEqual(
+      (await p.locator("#bookmarkFolders label").allTextContents()).map((text) => text.trim()),
+      ["Bookmarks bar2", "Music1", "Recipes1", "Bookmarks2"],
+    );
+    assert.match(await p.textContent("#bookmarksIntro"), /2 already saved or repeated bookmarks are left out/);
+    await p.uncheck("#allBookmarks");
+    assert.ok(await p.isDisabled("#addBookmarksButton"));
+    await p.check("#allBookmarks");
+    await p.locator("#bookmarkFolders label", { hasText: "Bookmarks bar" }).locator("input").uncheck();
+    assert.equal(await p.textContent("#addBookmarksButton"), "Add 4 websites");
+    await p.click("#addBookmarksButton");
+    assert.deepEqual(
+      (await read()).map((item) => [item.name, item.category]),
+      [
+        ["kept", "Music"],
+        ["Song & dance", "Music"],
+        ["<img src=x onerror=window.hacked=1>", "Recipes"],
+        ["Reserved", "Bookmarks"],
+        ["example.com", "Bookmarks"],
+      ],
+    );
+    assert.equal(await p.evaluate(() => window.hacked), undefined);
+    await p.click("#toast button");
+    await p.locator("#toast", { hasText: "4 websites removed" }).waitFor();
+    assert.deepEqual(await names(), ["kept"]);
+    await choose("<p>Not bookmarks</p>");
+    await p.locator("#toolsDialog #toast", { hasText: "No bookmarks found" }).waitFor();
+    assert.deepEqual(errors, []);
+    console.log("bookmark import, folder choice and undo passed");
+  } finally {
+    await context.close();
+  }
+}
+
 async function check(engine, base) {
   const browser = await engine.launch(engine === chromium ? { channel: "chromium" } : {});
   try {
@@ -354,7 +564,6 @@ async function check(engine, base) {
     });
     assert.deepEqual(alpha, { size: 256, corner: 0 });
     await click("[data-category=Testing]");
-    p.once("dialog", (d) => d.accept());
     await p.locator(".website-card", { hasText: "Large upload" }).hover();
     await p.locator(".website-card", { hasText: "Large upload" }).locator(".card-menu-button").click();
     await p.locator("#cardMenu [data-action=delete]").click();
@@ -400,7 +609,6 @@ async function check(engine, base) {
     const backup = JSON.parse(fs.readFileSync(await (await download).path()));
     assert.equal(backup.websites.length, 18);
     await click("#toolsClose");
-    p.once("dialog", (d) => d.accept());
     await menu("delete");
     assert.equal(await grid.count(), 17);
     await click("#libraryToolsButton");
@@ -454,7 +662,6 @@ async function check(engine, base) {
     await p.keyboard.press("Enter");
     assert.ok(await cardMenu.isHidden());
     assert.ok(await first.locator(".card-menu-button").evaluate((el) => el === document.activeElement));
-    p.once("dialog", (d) => d.accept());
     await first.locator(".card-menu-button").focus();
     await p.keyboard.press("Enter");
     await p.keyboard.press("End");
@@ -523,7 +730,6 @@ async function check(engine, base) {
       "A custom description that must survive a rename",
       "a custom (non-auto) description is preserved when the card is renamed"
     );
-    p.once("dialog", (d) => d.accept());
     await menu("delete");
     await p.reload();
     assert.equal(await grid.count(), 0);
@@ -544,6 +750,7 @@ async function check(engine, base) {
     assert.equal(await read(), null);
     assert.deepEqual(errors, []);
     console.log("mobile navigation, empty, corrupt and quota-limited storage passed");
+    await checkBasics(browser, base);
   } finally {
     await browser.close();
   }

@@ -748,6 +748,123 @@ async function importLibrary(file) {
   }
 }
 
+// ================================================================
+// BROWSER BOOKMARKS
+// Chrome, Edge, Firefox and Safari all export the same HTML format: nested
+// <DL> lists, each after an <H3> with the folder's name. It is parsed as an
+// inert document, so nothing in the file runs or loads.
+// ================================================================
+let bookmarkFolders = [];
+function bookmarkFolder(link) {
+  for (let node = link.closest("dl"); node; node = node.parentElement?.closest("dd")) {
+    for (let before = node.previousElementSibling; before; before = before.previousElementSibling) {
+      if (before.matches("h1")) return "Bookmarks";
+      const heading = before.matches("h3") ? before : before.matches("dt") && before.querySelector(":scope > h3");
+      if (heading) return heading.textContent.trim().slice(0, 60) || "Bookmarks";
+    }
+  }
+  return "Bookmarks";
+}
+// Group new websites by folder. Repeats and websites already saved are counted, not listed.
+function readBookmarks(html) {
+  const links = [...new DOMParser().parseFromString(html, "text/html").querySelectorAll("a[href]")];
+  const folders = new Map(),
+    known = new Set(websites.map((site) => site.url));
+  let repeated = 0;
+  for (const link of links) {
+    let url;
+    try {
+      url = validateUrl(link.getAttribute("href"));
+    } catch {
+      continue; // bookmarklets, browser pages and addresses with credentials
+    }
+    if (known.has(url)) {
+      repeated++;
+      continue;
+    }
+    known.add(url);
+    let name = bookmarkFolder(link);
+    if (isReservedCategory(name)) name = "Bookmarks";
+    name = resolveCategoryName(name);
+    const key = name.toLowerCase();
+    if (!folders.has(key)) folders.set(key, { name, sites: [] });
+    folders.get(key).sites.push({ name: link.textContent.trim().slice(0, 60) || siteDomain(url), url });
+  }
+  return { folders: [...folders.values()], repeated, total: links.length };
+}
+async function chooseBookmarks(file) {
+  try {
+    if (file.size > 50 * 1024 * 1024) throw new Error("Choose a bookmarks file under 50 MiB.");
+    syncLibrary();
+    const { folders, repeated, total } = readBookmarks(await file.text());
+    if (!total) throw new Error("No bookmarks found. Choose the HTML file your browser exported.");
+    if (!folders.length)
+      throw new Error(repeated ? "Those bookmarks are already in your library." : "No website bookmarks found in that file.");
+    bookmarkFolders = folders;
+    $("#bookmarksIntro").textContent =
+      `Each folder becomes a category.${repeated ? ` ${repeated} already saved or repeated ${repeated === 1 ? "bookmark is" : "bookmarks are"} left out.` : ""}`;
+    $("#bookmarkFolders").innerHTML = folders
+      .map(
+        (folder, index) =>
+          `<label><input type="checkbox" value="${index}" checked><span>${escapeHtml(folder.name)}</span><small>${folder.sites.length}</small></label>`,
+      )
+      .join("");
+    updateBookmarkCount();
+    closeLibraryTools();
+    $("#bookmarksDialog").showModal();
+  } catch (error) {
+    showToast(error.message || "Could not read that file.");
+  } finally {
+    $("#importBookmarksInput").value = "";
+  }
+}
+function checkedBookmarkFolders() {
+  return [...$("#bookmarkFolders").querySelectorAll("input:checked")].map((input) => bookmarkFolders[input.value]);
+}
+function updateBookmarkCount() {
+  const checked = checkedBookmarkFolders(),
+    count = checked.reduce((sum, folder) => sum + folder.sites.length, 0);
+  $("#addBookmarksButton").textContent = `Add ${count} ${count === 1 ? "website" : "websites"}`;
+  $("#addBookmarksButton").disabled = !count;
+  $("#allBookmarks").checked = checked.length === bookmarkFolders.length;
+  $("#allBookmarks").indeterminate = !!checked.length && checked.length < bookmarkFolders.length;
+}
+function addBookmarks() {
+  syncLibrary();
+  const known = new Set(websites.map((site) => site.url));
+  const added = checkedBookmarkFolders().flatMap((folder) =>
+    folder.sites
+      .filter((site) => !known.has(site.url))
+      .map((site) =>
+        cleanSite({
+          ...site,
+          id: `site-${newId()}`,
+          category: folder.name,
+          description: autoDescription(site.name),
+        }),
+      ),
+  );
+  websites.push(...added);
+  if (!saveLibrary()) return;
+  closeBookmarks();
+  activeCategory = "All";
+  searchInput.value = "";
+  renderAll();
+  const label = `${added.length} ${added.length === 1 ? "website" : "websites"}`,
+    ids = new Set(added.map((site) => site.id));
+  offerUndo(`${label} added from bookmarks`, () => {
+    syncLibrary();
+    websites = websites.filter((site) => !ids.has(site.id));
+    if (!saveLibrary()) return;
+    renderAll();
+    showToast(`${label} removed`);
+  });
+}
+function closeBookmarks() {
+  $("#bookmarksDialog").close();
+  bookmarkFolders = [];
+}
+
 function escapeHtml(value = "") {
   return String(value).replace(
     /[&<>"']/g,
@@ -1090,23 +1207,29 @@ function renderCategories() {
 }
 
 function renderQuickSections() {
-  const favorites = websites.filter((site) => site.favorite).slice(0, 5);
+  const pinned = websites.filter((site) => site.favorite),
+    favorites = pinned.slice(0, 5);
   grids.favorites.innerHTML = favorites.map((site) => renderCard(site)).join("");
   $("#favoritesEmpty").hidden = !!favorites.length;
-  $("#favoritesCount").textContent = favorites.length ? `${favorites.length} pinned` : "";
+  $("#favoritesCount").textContent = pinned.length > favorites.length
+    ? `${favorites.length} of ${pinned.length} favourites`
+    : pinned.length
+      ? `${pinned.length} pinned`
+      : "";
   hydrateCards(grids.favorites);
 }
 
 function renderLibrary() {
   const query = searchInput.value.trim().toLowerCase();
-  visibleSites = websites.filter((site) => {
-    const categoryMatch =
+  const matches = websites.filter((site) =>
+    `${site.name} ${site.category} ${site.description || ""} ${siteDomain(site.url)}`.toLowerCase().includes(query),
+  );
+  visibleSites = matches.filter(
+    (site) =>
       activeCategory === "All" ||
-      (activeCategory === "Favourites" ? site.favorite : site.category === activeCategory);
-    return (
-      categoryMatch && `${site.name} ${site.category} ${site.description || ""} ${siteDomain(site.url)}`.toLowerCase().includes(query)
-    );
-  });
+      (activeCategory === "Favourites" ? site.favorite : site.category === activeCategory),
+  );
+  const elsewhere = query ? matches.length - visibleSites.length : 0;
   if (sortMode === "name") visibleSites.sort((a, b) => a.name.localeCompare(b.name));
   if (sortMode === "category")
     visibleSites.sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name));
@@ -1118,6 +1241,11 @@ function renderLibrary() {
   hydrateCards(grids.all);
   grids.all.hidden = !visibleSites.length;
   emptyState.hidden = !!visibleSites.length;
+  $("#emptyText").textContent = elsewhere
+    ? `${elsewhere} ${elsewhere === 1 ? "website matches" : "websites match"} outside ${activeCategory}.`
+    : "Try another filter or choose Add website to create a card.";
+  $("#clearFilters").textContent = elsewhere ? "Search all websites" : "Show all websites";
+  $("#clearFilters").dataset.keepSearch = elsewhere ? "true" : "";
   resultCount.textContent = `${visibleSites.length} ${visibleSites.length === 1 ? "website" : "websites"}`;
   filterLabel.textContent = query
     ? `Results for “${searchInput.value.trim()}”`
@@ -1141,7 +1269,7 @@ function renderLibrary() {
       ? "All websites"
       : activeCategory;
   $("#librarySubtitle").textContent = query
-    ? `${visibleSites.length} ${visibleSites.length === 1 ? "match" : "matches"} across your library.`
+    ? `${visibleSites.length} ${visibleSites.length === 1 ? "match" : "matches"} ${activeCategory === "All" ? "across your library" : `in ${activeCategory}`}${elsewhere ? `, ${elsewhere} more elsewhere` : ""}.`
     : descriptions[activeCategory] || `Websites filed under ${activeCategory}.`;
   document.body.dataset.libraryView = query ? "search" : activeCategory.toLowerCase();
 }
@@ -1271,12 +1399,54 @@ function closeCardMenu(restoreFocus = false) {
   menuOpener = null;
 }
 
-function showToast(message) {
+// Deletions and bookmark imports can be undone until the page is closed.
+const undoStack = [];
+function offerUndo(message, undo) {
+  undoStack.push(undo);
+  showToast(message, true);
+}
+function undoLast() {
+  const undo = undoStack.pop();
+  if (undo) undo();
+}
+function offerDeleteUndo(site, index) {
+  offerUndo(`${site.name} deleted`, async () => {
+    // Another tab may have cleaned up the images in the meantime.
+    const inline = { ...site };
+    for (const field of IMAGE_FIELDS) if (isImageRef(inline[field])) inline[field] = imageSource(inline[field]);
+    const [restored] = await storeUploadedImages([inline]);
+    syncLibrary();
+    if (findSite(site.id)) return;
+    websites.splice(Math.min(index, websites.length), 0, restored);
+    if (!saveLibrary()) return;
+    renderAll();
+    cardMenuButton(site.id)?.focus();
+    showToast(`${site.name} restored`);
+  });
+}
+
+function showToast(message, undoable = false) {
   clearTimeout(toastTimer);
   (document.querySelector("dialog[open]") || document.body).append(toast);
   toast.textContent = message;
+  toast.classList.toggle("has-action", undoable);
+  if (undoable) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = "Undo";
+    button.addEventListener("click", undoLast);
+    toast.append(button);
+  }
   toast.classList.add("visible");
-  toastTimer = setTimeout(() => toast.classList.remove("visible"), 2400);
+  const hide = () => {
+    // Do not take the button away while someone is using it.
+    if (undoable && toast.matches(":hover, :focus-within")) toastTimer = setTimeout(hide, 1000);
+    else {
+      toast.classList.remove("visible", "has-action");
+      toast.querySelector("button")?.remove();
+    }
+  };
+  toastTimer = setTimeout(hide, undoable ? 10000 : 2400);
 }
 const mobileSidebarQuery = matchMedia("(max-width: 800px)");
 function syncSidebarInert() {
@@ -1291,6 +1461,9 @@ function closeSidebar(returnFocus = false) {
   if (returnFocus && wasOpen && mobileSidebarQuery.matches) menuButton.focus();
 }
 
+function autoDescription(name) {
+  return `Open ${name} from your WebDeck library.`;
+}
 // What the editor can change. Favourites and opening times are left to other tabs.
 function editorFields(site) {
   return JSON.stringify(cleanSite({ ...site, favorite: false, openedAt: 0 }));
@@ -1304,6 +1477,7 @@ function openEditor(site = null) {
   $("#siteName").value = site?.name || "";
   $("#siteUrl").value = site?.url || "";
   $("#siteCategory").value = site?.category || "Productivity";
+  $("#siteDescription").value = site && site.description !== autoDescription(site.name) ? site.description || "" : "";
   $("#siteColor").value = safeColor(site?.color);
   const mode = site ? logoMode(site) : "auto";
   const currentLogo = mode === "custom" ? site.logo : mode === "legacy" ? site.image : "";
@@ -1363,7 +1537,7 @@ function currentLogoMode() {
 function draftLogoSite() {
   const base = editingSite || {},
     mode = currentLogoMode(),
-    draft = { id: base.id || "", url: $("#siteUrl").value.trim(), image: genericIcon(base) };
+    draft = { id: base.id || "", url: typedUrl(), image: genericIcon(base) };
   if (mode === "generic") draft.logo = "none";
   if (mode === "custom") {
     const previous = logoMode(base) === "custom" ? base.logo : logoMode(base) === "legacy" ? base.image : "";
@@ -1376,7 +1550,7 @@ function draftLogoSite() {
 }
 function logoStatus() {
   const mode = currentLogoMode(),
-    origin = siteOrigin($("#siteUrl").value.trim()),
+    origin = siteOrigin(typedUrl()),
     host = siteDomain(origin);
   if (mode === "generic") return "Using the built-in icon.";
   if (mode === "custom") {
@@ -1432,13 +1606,13 @@ function uploadedLogoKind(src) {
   });
 }
 async function findLogos() {
-  const origin = siteOrigin($("#siteUrl").value.trim()),
+  const origin = siteOrigin(typedUrl()),
     list = $("#logoCandidates");
   if (!origin) return showToast("Enter the website URL first.");
   list.innerHTML = `<p class="logo-status">Searching ${escapeHtml(siteDomain(origin))}…</p>`;
   const candidates = logoCandidates(origin, $("#lookupIcon").checked);
   const results = await Promise.all(candidates.map(async (item) => ({ ...item, result: await probeLogo(item.src) })));
-  if (siteOrigin($("#siteUrl").value.trim()) !== origin || !dialog.open) return;
+  if (siteOrigin(typedUrl()) !== origin || !dialog.open) return;
   forgetImages(results.filter((item) => !item.result && !item.label).map((item) => item.src));
   const found = results.filter((item) => item.result).sort((a, b) => b.result.size - a.result.size);
   if (!found.length) {
@@ -1509,13 +1683,29 @@ async function readImage(file, { maxDimension = 960, quality = 0.82 } = {}) {
     return raw;
   }
 }
+// Complete an address typed without a scheme. "localhost:8000" looks like a
+// scheme to the URL parser, so a host and port is recognised first. Anything
+// else with a scheme is left for validateUrl to accept or refuse.
+function completeUrl(value) {
+  const typed = value.trim(),
+    hostAndPort = /^(\[[0-9a-f:.]+\]|[^\s/?#:@]+):\d+(?=[/?#]|$)/i.test(typed);
+  if (!typed || (!hostAndPort && /^[a-z][a-z0-9+.-]*:/i.test(typed))) return typed;
+  const host = typed.split(/[/?#]/)[0].replace(/:\d+$/, "");
+  const local = /^(localhost|127(\.\d+){3}|\[::1\])$/i.test(host);
+  // A single word is more likely a typing slip than a website.
+  if (!local && !hostAndPort && !host.includes(".")) return typed;
+  return `${local ? "http" : "https"}://${typed}`;
+}
+function typedUrl() {
+  return completeUrl($("#siteUrl").value);
+}
 function validateUrl(value) {
   try {
     const url = new URL(value);
     if (url.username || url.password || !/^https?:$/.test(url.protocol)) throw new Error();
     return url.href;
   } catch {
-    throw new Error("Enter a complete http or https website URL without credentials.");
+    throw new Error("Enter an http or https website address, such as example.com, without a username or password.");
   }
 }
 
@@ -1527,7 +1717,9 @@ form.addEventListener("submit", async (event) => {
   try {
     syncLibrary();
     if (!editingSite?.deleted && !checkEditedSite()) return;
-    const url = validateUrl($("#siteUrl").value.trim());
+    const url = validateUrl(typedUrl());
+    const duplicate = !editingSite && websites.find((site) => site.url === url);
+    if (duplicate && !confirm(`${duplicate.name} is already in your library. Add it anyway?`)) return;
     const [uploadedIcon, uploadedArtwork] = await Promise.all([
       readImage($("#siteImageFile").files[0], { maxDimension: 256, quality: 0.85 }),
       readImage($("#siteArtworkFile").files[0], { maxDimension: 960, quality: 0.82 }),
@@ -1570,11 +1762,7 @@ form.addEventListener("submit", async (event) => {
       color: chosenColor,
       secondary: existing.secondary || chosenColor,
       tertiary: existing.tertiary || chosenColor,
-      description:
-        !existing.description ||
-        existing.description === `Open ${existing.name} from your WebDeck library.`
-          ? `Open ${$("#siteName").value.trim()} from your WebDeck library.`
-          : existing.description,
+      description: $("#siteDescription").value.trim() || autoDescription($("#siteName").value.trim()),
       favorite: existing.favorite || false,
       openedAt: existing.openedAt || 0,
     })]);
@@ -1710,8 +1898,11 @@ cardMenu.addEventListener("click", (event) => {
     refocus();
     showToast(`${site.name} moved to ${category}`);
   }
-  if (action === "delete" && confirm(`Delete ${site.name} from WebDeck?`)) {
+  if (action === "delete") {
     syncLibrary();
+    const deleted = findSite(site.id),
+      index = websites.indexOf(deleted);
+    if (!deleted) return;
     websites = websites.filter((item) => item.id !== site.id);
     if (!saveLibrary()) return;
     renderAll();
@@ -1719,7 +1910,7 @@ cardMenu.addEventListener("click", (event) => {
       const cards = [...grids.all.children];
       (cards[Math.min(cardIndex, cards.length - 1)]?.querySelector(".card-menu-button") || searchInput).focus();
     }
-    showToast(`${site.name} deleted`);
+    offerDeleteUndo(deleted, index);
   }
 });
 cardMenu.addEventListener("keydown", (event) => {
@@ -1833,6 +2024,21 @@ function bindBackdropClose(target, close) {
   });
 }
 bindBackdropClose(toolsDialog, closeLibraryTools);
+$("#importBookmarksInput").addEventListener("change", (event) => {
+  const file = event.target.files[0];
+  if (file) chooseBookmarks(file);
+});
+$("#bookmarkFolders").addEventListener("change", updateBookmarkCount);
+$("#allBookmarks").addEventListener("change", (event) => {
+  $("#bookmarkFolders")
+    .querySelectorAll("input")
+    .forEach((input) => (input.checked = event.target.checked));
+  updateBookmarkCount();
+});
+$("#addBookmarksButton").addEventListener("click", addBookmarks);
+$("#bookmarksClose").addEventListener("click", closeBookmarks);
+$("#cancelBookmarksButton").addEventListener("click", closeBookmarks);
+bindBackdropClose($("#bookmarksDialog"), closeBookmarks);
 menuButton.addEventListener("click", () => {
   const opening = !sidebar.classList.contains("open");
   sidebar.classList.toggle("open", opening);
@@ -1851,6 +2057,11 @@ mobileSidebarQuery.addEventListener("change", () => {
   else syncSidebarInert();
 });
 searchInput.addEventListener("input", renderAll);
+searchInput.addEventListener("keydown", (event) => {
+  if (event.key !== "Enter" || event.isComposing || event.repeat || !searchInput.value.trim()) return;
+  event.preventDefault();
+  openSite(visibleSites[0]);
+});
 clearSearch.addEventListener("click", (event) => {
   event.stopPropagation();
   searchInput.value = "";
@@ -1867,22 +2078,35 @@ $("#addSiteButton").addEventListener("click", () => openEditor());
 $("#dialogClose").addEventListener("click", closeEditor);
 $("#cancelSiteButton").addEventListener("click", closeEditor);
 bindBackdropClose(dialog, closeEditor);
-$("#clearFilters").addEventListener("click", () => {
+$("#clearFilters").addEventListener("click", (event) => {
   activeCategory = "All";
-  searchInput.value = "";
+  if (!event.currentTarget.dataset.keepSearch) searchInput.value = "";
   renderAll();
 });
 
 document.addEventListener("keydown", (event) => {
+  if (
+    (event.ctrlKey || event.metaKey) &&
+    !event.shiftKey &&
+    !event.altKey &&
+    event.key.toLowerCase() === "z" &&
+    undoStack.length &&
+    !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) &&
+    !document.querySelector("dialog[open]")
+  ) {
+    event.preventDefault();
+    undoLast();
+    return;
+  }
   if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
   const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName);
-  if (event.key === "/" && !typing && !dialog.open && !toolsDialog.open) {
+  if (event.key === "/" && !typing && !document.querySelector("dialog[open]")) {
     event.preventDefault();
     $(".search-box").classList.add("open");
     searchInput.focus();
     return;
   }
-  if (/^[1-9]$/.test(event.key) && !typing && !dialog.open && !toolsDialog.open) {
+  if (/^[1-9]$/.test(event.key) && !typing && !document.querySelector("dialog[open]")) {
     const site = visibleSites[Number(event.key) - 1];
     if (site) {
       event.preventDefault();

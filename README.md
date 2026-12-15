@@ -23,13 +23,14 @@ Put your watchlists, development tools and favourite sites on one shelf. Open a 
 - **Arrange the shelf.** Drag cards, move them with arrow keys or sort by name, category or favourite status.
 - **See real logos.** Each card loads its website’s own high-resolution icon, keeps it cached for offline use and falls back to a built-in illustration.
 - **Customise a card.** Pick an accent colour, choose or upload a logo or add wide artwork.
+- **Bring your bookmarks.** Import folders from Chrome, Edge, Firefox or Safari as categories.
 - **Take a backup.** Export your cards and view preferences to JSON and merge them in another browser.
 
 ## Getting started
 
 1. [Open WebDeck](https://arthur-devv.github.io/webdeck/). Choose **Add website** or try one of the 17 starter cards.
 2. Star a card to pin it. Use its three-dot menu to edit, move or delete it.
-3. Press **/** to search. Press **Esc** to leave the field, then **1–9** to launch a visible result.
+3. Press **/** to search and **Enter** to open the first result. Or press **Esc** to leave the field, then **1–9** to launch a visible result.
 4. Open **Library tools → Export backup** before clearing site data or changing browsers.
 
 <details>

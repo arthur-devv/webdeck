@@ -1,17 +1,19 @@
 # Using WebDeck
 
-Select a category in the sidebar, or open the menu on a narrow screen. Search matches names, categories, descriptions and domains within the current category. Use **All websites** and clear the query to return to the full grid. Compact changes card size. Sorting and density persist in this browser, and exported preferences keep your sort choice. Choose **Recently opened** to put the last site you opened first; sites you have never opened follow in alphabetical order. Opening a site updates its position in this sort.
+Select a category in the sidebar, or open the menu on a narrow screen. Search matches names, categories, descriptions and domains within the current category. If other categories also have matches, WebDeck says so. Press **Enter** in the search field to open the first result. Use **All websites** and clear the query to return to the full grid. Compact changes card size. Sorting and density persist in this browser, and exported preferences keep your sort choice. Choose **Recently opened** to put the last site you opened first; sites you have never opened follow in alphabetical order. Opening a site updates its position in this sort.
 
 Choose **Library order** to rearrange cards. Drag the dotted handle before or after a neighbour, or focus it with Tab and press an arrow key to swap with the previous or next visible card. The pinned row follows library order.
 
 | Key | Action |
 | --- | --- |
 | / | Focus search |
+| Enter | Open the first result while searching |
+| Ctrl+Z / ⌘Z | Undo the last delete or bookmark import when outside an input or dialog |
 | Esc | Leave search or dismiss an open dialog, menu or sidebar |
 | 1–9 | Open the numbered visible result when outside an input or dialog |
 | ↑ ↓ Home End | Move between the items of an open card ••• menu. Esc or Tab closes it and returns to the ••• button |
 
-Use **Add website** with a full HTTP or HTTPS URL. Type a new category or select one. All and Favourites are reserved. Remote artwork contacts its provider when displayed.
+Use **Add website** with an address such as `example.com`. WebDeck adds `https://` when you leave it out, or `http://` for localhost. If the address is already in your library, it asks before adding a second card. The optional description appears on the card and is included in search. Type a new category or select one. All and Favourites are reserved. Remote artwork contacts its provider when displayed.
 
 ## Logos
 
@@ -27,7 +29,11 @@ If a logo is missing, fails to load or the website is unreachable, the card show
 
 Open **Library tools** to turn **Website logos** off, which stops all automatic lookups, or choose **Refresh logos** to look every logo up again. Icons you chose before this feature keep working unchanged.
 
-Right-click a card or use **•••** for launch, favourite, edit, move and delete actions. Deleting the last card leaves the library empty.
+Right-click a card or use **•••** for launch, favourite, edit, move and delete actions. Deleting is immediate. Choose **Undo** in the message or press Ctrl+Z to bring the card back. Undo lasts until you close or reload the page. Deleting the last card leaves the library empty.
+
+## Import browser bookmarks
+
+Export your bookmarks to an HTML file from Chrome, Edge, Firefox or Safari. Then open **Library tools → Import bookmarks** and choose the folders you want. Each folder becomes a category. Websites already in your library, repeats, bookmarklets and browser pages are left out, and you can undo the import. With website logos on, WebDeck contacts each added website to find its logo.
 
 ## Backups
 

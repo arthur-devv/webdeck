@@ -45,7 +45,7 @@
       <section class="library-section" aria-labelledby="libraryTitle">
         <div class="section-heading library-heading"><div><p class="eyebrow" id="filterLabel">All websites</p><h2 id="libraryTitle">All websites</h2><p class="section-subtitle" id="librarySubtitle">Everything you use, ready to launch.</p></div><div class="section-actions"><span class="result-count" id="resultCount" aria-live="polite"></span><label class="sort-control"><span class="sr-only">Sort websites</span><select id="sortSelect" aria-label="Sort websites"><option value="library">Library order</option><option value="name">Name A–Z</option><option value="category">Category</option><option value="favorites">Favourites first</option><option value="recent">Recently opened</option></select></label><button class="density-toggle" id="densityToggle" type="button" aria-pressed="false" title="Use compact view"><span aria-hidden="true">▦</span><span class="density-label">Compact</span></button><button class="add-site-button" id="addSiteButton" type="button"><span aria-hidden="true">+</span> Add website</button></div></div>
         <div class="website-grid" id="websiteGrid"></div>
-        <div class="empty-state" id="emptyState" hidden><span>⌕</span><h3>No websites found</h3><p>Try another filter or choose Add website to create a card.</p><button id="clearFilters">Show all websites</button></div>
+        <div class="empty-state" id="emptyState" hidden><span>⌕</span><h3>No websites found</h3><p id="emptyText">Try another filter or choose Add website to create a card.</p><button id="clearFilters">Show all websites</button></div>
       </section>
     </main>
   </div>
@@ -56,9 +56,10 @@
       <input id="siteId" type="hidden">
       <div class="form-grid">
         <label><span>Website name</span><input id="siteName" required maxlength="60" placeholder="ChatGPT"></label>
-        <label><span>Website URL</span><input id="siteUrl" required type="url" placeholder="https://example.com"></label>
+        <label><span>Website URL</span><input id="siteUrl" required type="text" inputmode="url" autocapitalize="none" autocomplete="url" spellcheck="false" placeholder="example.com"></label>
         <label><span>Category</span><input id="siteCategory" required list="categoryOptions" placeholder="Productivity"><datalist id="categoryOptions"></datalist></label>
         <label><span>Background colour</span><input id="siteColor" type="color" value="#173653"></label>
+        <label class="form-wide"><span>Description</span><input id="siteDescription" maxlength="300" placeholder="Optional. Shown on the card and included in search"></label>
         <fieldset class="logo-picker form-wide">
           <legend>Logo</legend>
           <div class="logo-picker-main">
@@ -93,7 +94,7 @@
       <div class="dialog-heading"><div><p class="eyebrow">Local data</p><h2 id="toolsTitle">Library tools</h2></div><button class="dialog-close" id="toolsClose" type="button" aria-label="Close">×</button></div>
       <p class="tools-intro">Back up your WebDeck library or bring it to another browser. Backups include URLs, images and opening times. Keep them private.</p>
       <div class="backup-summary"><span aria-hidden="true">▦</span><div><strong id="backupCount">17 websites ready</strong><small>Websites, favourites, categories and view preferences</small></div></div>
-      <div class="tools-actions"><button class="export-button" id="exportLibraryButton" type="button"><span aria-hidden="true">↓</span><span><strong>Export backup</strong><small>Download a WebDeck JSON file</small></span></button><label class="import-button" for="importLibraryInput"><span aria-hidden="true">↑</span><span><strong>Import & merge</strong><small>Add or update a saved backup</small></span><input id="importLibraryInput" type="file" accept="application/json,.json"></label></div>
+      <div class="tools-actions"><button class="export-button" id="exportLibraryButton" type="button"><span aria-hidden="true">↓</span><span><strong>Export backup</strong><small>Download a WebDeck JSON file</small></span></button><label class="import-button" for="importLibraryInput"><span aria-hidden="true">↑</span><span><strong>Import & merge</strong><small>Add or update a saved backup</small></span><input id="importLibraryInput" type="file" accept="application/json,.json"></label><label class="import-button bookmarks-button" for="importBookmarksInput"><span aria-hidden="true">☆</span><span><strong>Import bookmarks</strong><small>Add websites from a Chrome, Edge, Firefox or Safari bookmarks file</small></span><input id="importBookmarksInput" type="file" accept="text/html,.html,.htm"></label></div>
       <div class="logo-settings">
         <label class="logo-toggle"><input type="checkbox" id="websiteLogosToggle" checked><span><strong>Website logos</strong><small>Load each card’s logo from its own website. Turn off to use only the built-in icons.</small></span></label>
         <button class="secondary-button" id="refreshLogosButton" type="button">Refresh logos</button>
@@ -104,6 +105,17 @@
         <button class="secondary-button danger-button" id="discardDataButton" type="button">Remove unreadable</button>
       </div>
       <p class="tools-note">Only import trusted files. Matching IDs or URLs update existing cards. Remote images may load immediately.</p>
+    </div>
+  </dialog>
+
+  <dialog class="tools-dialog" id="bookmarksDialog" aria-labelledby="bookmarksTitle">
+    <div class="tools-panel">
+      <div class="dialog-heading"><div><p class="eyebrow">Import bookmarks</p><h2 id="bookmarksTitle">Choose folders</h2></div><button class="dialog-close" id="bookmarksClose" type="button" aria-label="Close">×</button></div>
+      <p class="tools-intro" id="bookmarksIntro"></p>
+      <label class="bookmark-all"><input type="checkbox" id="allBookmarks" checked><span>All folders</span></label>
+      <div class="bookmark-folders" id="bookmarkFolders" role="group" aria-label="Bookmark folders"></div>
+      <p class="tools-note">With Website logos on, each added website is contacted once to find its logo. Choose only the folders you want on your shelf.</p>
+      <div class="dialog-actions"><button class="secondary-button" id="cancelBookmarksButton" type="button">Cancel</button><button class="primary-button" id="addBookmarksButton" type="button">Add websites</button></div>
     </div>
   </dialog>
 

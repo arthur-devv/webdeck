@@ -23,9 +23,12 @@ concurrency:
 jobs:
   build:
     # A fork can also name its branch main, so only a push to this repository counts.
+    # Re-running an old Tests run must not put an old version back, so the tested
+    # commit also has to be the newest one on main.
     if: >-
       github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_sha == github.sha)
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:

@@ -105,9 +105,9 @@ Maintainers set the labels, so you don't need to. Open your pull request as a dr
 
 ## Maintainer workflows
 
-These run only when started from the Actions tab.
+**Packaged browser checks** runs only when started from the Actions tab. **WebDeck website** also runs by itself.
 
 - **Packaged browser checks** builds the ZIP and runs the suite on Windows (Chromium) and macOS (WebKit and Safari). The archive name comes from the version in `package.json`.
-- **WebDeck website** tests and stages a GitHub Pages artifact from the same files as the self-hosting archives. Leave **publish** unchecked to stage without deploying. To deploy, configure Pages with GitHub Actions as the source, then run the workflow on `main` with **publish** checked.
+- **WebDeck website** tests and stages a GitHub Pages artifact from the same files as the self-hosting archives. It deploys every push to `main` once the **Tests** workflow passes, so merging a pull request publishes it. You can also start it by hand: leave **publish** unchecked to stage without deploying, or run it on `main` with **publish** checked to deploy. Pages must use GitHub Actions as its source.
 
 Node and Python are build and test tools only. They are not needed to use WebDeck.

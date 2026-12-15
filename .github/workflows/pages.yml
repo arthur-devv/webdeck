@@ -1,5 +1,10 @@
 name: WebDeck website
 on:
+  # Deploy main after its Tests run passes. The manual run stays available.
+  workflow_run:
+    workflows: [Tests]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       publish:
@@ -17,11 +22,16 @@ concurrency:
 
 jobs:
   build:
+    # A fork can also name its branch main, so only a push to this repository counts.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
@@ -42,7 +52,7 @@ jobs:
           path: _site
 
   deploy:
-    if: inputs.publish && github.event.repository.private == false && github.ref == 'refs/heads/main'
+    if: (github.event_name == 'workflow_run' || inputs.publish) && github.event.repository.private == false && github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
     permissions:

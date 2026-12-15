@@ -469,7 +469,13 @@ function openImageDatabase() {
     request.onupgradeneeded = () => request.result.createObjectStore("images");
     request.onsuccess = () => {
       clearTimeout(timer);
-      request.result.onversionchange = () => request.result.close();
+      // Open it again next time if the browser or another version closes it.
+      const reopen = () => (imageDatabase = undefined);
+      request.result.onclose = reopen;
+      request.result.onversionchange = () => {
+        request.result.close();
+        reopen();
+      };
       resolve(request.result);
     };
     request.onerror = () => {
@@ -671,6 +677,7 @@ function discardUnreadableData() {
 }
 async function exportLibrary() {
   await loadUploadedImages(websites);
+  const missing = new Set(imageRefs(websites).filter((ref) => !uploadedImages.has(ref))).size;
   const backup = {
     app: "WebDeck",
     version: 1,
@@ -684,7 +691,11 @@ async function exportLibrary() {
     preferences: { sortMode, compactView, websiteLogos },
   };
   downloadJson(JSON.stringify(backup, null, 2), "webdeck-backup");
-  showToast("WebDeck backup downloaded");
+  showToast(
+    missing
+      ? `Backup downloaded without ${missing} uploaded ${missing === 1 ? "image" : "images"} that could not be read`
+      : "WebDeck backup downloaded",
+  );
 }
 async function importLibrary(file) {
   try {
@@ -1469,7 +1480,12 @@ function editorFields(site) {
   return JSON.stringify(cleanSite({ ...site, favorite: false, openedAt: 0 }));
 }
 function openEditor(site = null) {
-  if (site && syncLibrary()) site = findSite(site.id);
+  if (site) {
+    syncLibrary();
+    const current = findSite(site.id);
+    if (!current) return showToast(`${site.name} was deleted in another tab.`);
+    site = current;
+  }
   editingSite = site;
   editorNotice("");
   $("#dialogTitle").textContent = site ? "Edit website" : "Add website";

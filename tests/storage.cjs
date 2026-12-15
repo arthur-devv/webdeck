@@ -140,6 +140,13 @@ async function check(engine, base) {
       assert.equal((await read(b)).length, 1);
       await save(b);
       assert.deepEqual((await read(b)).map((item) => item.name), ["two", "Kept"]);
+      // A card deleted elsewhere while its menu is open does not become a blank form.
+      await card(b, "two").hover();
+      await card(b, "two").locator(".card-menu-button").click();
+      await b.evaluate((key) => localStorage.setItem(key, "[]"), LIBRARY);
+      await b.click('[data-action="edit"]');
+      await b.locator("#toast", { hasText: "two was deleted in another tab" }).waitFor();
+      assert.ok(await b.isHidden("#siteDialog"));
       await context.close();
       console.log("tabs stay in sync, keep their view and explain editing conflicts");
     }
@@ -234,6 +241,14 @@ async function check(engine, base) {
       const keys = await storedImages(page);
       assert.ok(!keys.includes("idb:unused-old") && keys.includes("idb:unused-new") && keys.includes(first.logo));
       await context.close();
+
+      // A backup says so when an image is missing from it.
+      const partial = await profile([site("gone", { artwork: "idb:gone" })]);
+      await partial.page.click("#libraryToolsButton");
+      assert.equal(JSON.parse(await savedText(partial.page, "#exportLibraryButton")).websites.length, 1);
+      await partial.page.locator("#toast", { hasText: "without 1 uploaded image" }).waitFor();
+      assert.equal((await read(partial.page))[0].artwork, "idb:gone", "the saved card keeps its reference");
+      await partial.context.close();
 
       const blocked = await profile(inline, true);
       assert.equal(await card(blocked.page, "one").locator(".card-artwork").getAttribute("src"), inlineIcon);

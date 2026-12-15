@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Open WebDeck tabs stay in sync instead of becoming read-only, and editing conflicts are explained before anything is replaced.
+- A card that cannot be read no longer locks the whole library. It is hidden and kept, and Library tools can download the original data.
+- Uploaded logos and artwork moved from `localStorage` to IndexedDB, so they no longer use up the library’s space. Existing uploads move automatically. Version 0.2.0 cannot read a library after its uploads have moved, so export a backup first if you self-host and might go back.
+- Large uploads are scaled down before they are saved.
+- Added Recently opened sorting. Search includes website domains.
+- The card menu works from the keyboard, the closed mobile menu can no longer be reached with Tab, and small text has more contrast.
+- Category names match existing ones whatever their letter case. Dragging a text selection out of a dialog no longer closes it.
+
 ## 0.2.0 · Website logos
 
 - Cards show each website’s own logo, preferring high-resolution app icons over small favicons. Logos load from the website without a referrer and nothing is bundled.

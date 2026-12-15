@@ -26,8 +26,9 @@ WebDeck is a static site with no build step or runtime dependencies.
 | `sw.js` | Service worker for the offline cache |
 | `tests/library.cjs` | Browser tests for the library, editor, backups and storage edge cases |
 | `tests/logos.cjs` | Browser tests for website logos, using fake local websites |
+| `tests/storage.cjs` | Browser tests for several tabs, unreadable cards and uploaded images |
 
-Keep the `webdeck-library-v3` storage format compatible. People's existing libraries must keep loading.
+Keep the `webdeck-library-v3` storage format compatible. People's existing libraries must keep loading. Uploaded images live in the `webdeck-uploads-v1` IndexedDB database, and cards refer to them as `idb:…`.
 
 ## Run WebDeck locally
 
@@ -43,7 +44,7 @@ npx playwright install chromium firefox
 npm test
 ```
 
-`npm test` checks the JavaScript syntax, then runs both browser suites in Chromium and Firefox. Tests start a temporary loopback server under a subdirectory and use disposable profiles. `tests/logos.cjs` serves fake websites on other loopback ports, so no test contacts a real service.
+`npm test` checks the JavaScript syntax, then runs the browser suites in Chromium and Firefox. Tests start a temporary loopback server under a subdirectory and use disposable profiles. `tests/logos.cjs` serves fake websites on other loopback ports, so no test contacts a real service.
 
 Useful options:
 

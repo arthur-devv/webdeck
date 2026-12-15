@@ -248,6 +248,7 @@ const STORAGE_KEY = "webdeck-library-v3";
 const PREFERENCES_KEY = "webdeck-view-preferences-v1";
 const LOGO_CACHE_KEY = "webdeck-logo-cache-v1";
 const IMAGE_CACHE = "webdeck-images-v1";
+const IMAGE_DB = "webdeck-uploads-v1";
 const categoryConfig = {
   All: { icon: "◈" },
   Favourites: { icon: "★" },
@@ -279,6 +280,8 @@ const nav = $("#categoryNav"),
 const sortModes = ["library", "name", "category", "favorites", "recent"];
 let storageLocked = false;
 let storedSnapshot = null;
+let skippedSites = []; // saved entries that could not be read, kept so nothing is lost
+const uploadedImages = new Map(); // "idb:…" reference → data URL
 let websites = loadLibrary();
 let savedLibrary = JSON.stringify(websites);
 const savedPreferences = loadPreferences();
@@ -302,7 +305,7 @@ function cleanImage(value) {
     const icon = value.replace(/\.png$/i, ".svg");
     return defaultWebsites.some((site) => site.image === icon) ? icon : "";
   }
-  if (/^data:image\/[a-z0-9.+-]+;base64,/i.test(value))
+  if (/^data:image\/[a-z0-9.+-]+;base64,/i.test(value) || isImageRef(value))
     return value;
   return validateUrl(value);
 }
@@ -334,7 +337,7 @@ function cleanSite(site) {
   if (["All", "Favourites"].includes(category))
     throw new Error("Choose a category other than All or Favourites.");
   return {
-    id: String(site.id || crypto.randomUUID()),
+    id: String(site.id || newId()),
     name,
     category,
     url: validateUrl(site.url),
@@ -351,39 +354,81 @@ function cleanSite(site) {
   };
 }
 
+function newId() {
+  // randomUUID needs a secure context, which a self-hosted HTTP address is not.
+  return crypto.randomUUID?.() || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+}
+
 function warnStorage(message) {
   $("#storageWarning").textContent = message;
-  $("#storageWarning").hidden = false;
+  $("#storageWarning").hidden = !message;
 }
 
 function loadLibrary() {
+  storageLocked = false;
+  skippedSites = [];
+  warnStorage("");
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     storedSnapshot = raw;
     if (raw === null) return structuredClone(defaultWebsites);
-    const library = JSON.parse(raw).map(cleanSite);
-    if (new Set(library.map((site) => site.id)).size !== library.length) throw new Error();
+    const saved = JSON.parse(raw);
+    if (!Array.isArray(saved)) throw new Error();
+    const library = [],
+      ids = new Set();
+    for (const entry of saved) {
+      try {
+        const site = cleanSite(entry);
+        if (ids.has(site.id)) site.id = newId();
+        ids.add(site.id);
+        library.push(site);
+      } catch {
+        skippedSites.push(entry);
+      }
+    }
+    if (skippedSites.length)
+      warnStorage(
+        `${skippedSites.length} saved ${skippedSites.length === 1 ? "website" : "websites"} could not be read and ${skippedSites.length === 1 ? "is" : "are"} hidden. The rest of your library works. Open Library tools to download the original data.`,
+      );
     return library;
   } catch {
     storageLocked = true;
     warnStorage(
-      "Cannot read your library. Showing starter sites read-only. Check browser storage before reloading.",
+      "Cannot read your library. Showing starter sites read-only. Open Library tools to download the original data.",
     );
     return structuredClone(defaultWebsites);
   }
 }
 
+// Pick up changes another tab made. Returns true when the library was replaced.
+function syncLibrary() {
+  let raw;
+  try {
+    raw = localStorage.getItem(STORAGE_KEY);
+  } catch {
+    return false;
+  }
+  if (raw === storedSnapshot) return false;
+  websites = loadLibrary();
+  savedLibrary = JSON.stringify(websites);
+  renderAll();
+  loadUploadedImages(websites).then((added) => added && renderAll());
+  return true;
+}
+
 // Roll back in-memory edits too, so a later action cannot commit a failed save.
 function saveLibrary() {
   try {
-    if (!storageLocked && localStorage.getItem(STORAGE_KEY) !== storedSnapshot) {
-      storageLocked = true;
-      warnStorage("Your library changed in another tab. Reload before making changes.");
-    }
     if (storageLocked) throw new Error();
-    const next = JSON.stringify(websites);
+    if (localStorage.getItem(STORAGE_KEY) !== storedSnapshot) {
+      syncLibrary();
+      showToast("Your library just changed in another tab. Try again.");
+      return false;
+    }
+    const next = JSON.stringify([...websites, ...skippedSites]);
     localStorage.setItem(STORAGE_KEY, next);
-    storedSnapshot = savedLibrary = next;
+    storedSnapshot = next;
+    savedLibrary = JSON.stringify(websites);
     return true;
   } catch {
     websites = JSON.parse(savedLibrary);
@@ -395,6 +440,137 @@ function saveLibrary() {
     );
     return false;
   }
+}
+
+// ================================================================
+// UPLOADED IMAGES
+// localStorage only holds about 5 MB, so uploaded logos and artwork live in
+// IndexedDB and cards store an "idb:…" reference. An image is always written
+// before the card that uses it. When IndexedDB is unavailable the image stays
+// inside the card, as it did in earlier versions.
+// ================================================================
+const IMAGE_FIELDS = ["image", "logo", "artwork"];
+const IMAGE_KEEP = 864e5; // another tab may be about to save a card that uses it
+let imageDatabase;
+
+function isImageRef(value) {
+  return /^idb:[a-z0-9-]+$/i.test(value || "");
+}
+function imageSource(value) {
+  return isImageRef(value) ? uploadedImages.get(value) || "" : value || "";
+}
+function imageRefs(sites) {
+  return sites.flatMap((site) => IMAGE_FIELDS.map((field) => site[field]).filter(isImageRef));
+}
+function openImageDatabase() {
+  imageDatabase ??= new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("Image storage timed out.")), 4000);
+    const request = indexedDB.open(IMAGE_DB, 1);
+    request.onupgradeneeded = () => request.result.createObjectStore("images");
+    request.onsuccess = () => {
+      clearTimeout(timer);
+      request.result.onversionchange = () => request.result.close();
+      resolve(request.result);
+    };
+    request.onerror = () => {
+      clearTimeout(timer);
+      reject(request.error);
+    };
+  }).catch((error) => {
+    imageDatabase = undefined;
+    throw error;
+  });
+  return imageDatabase;
+}
+async function imageTransaction(mode, work) {
+  const database = await openImageDatabase();
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction("images", mode);
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = transaction.onabort = () => reject(transaction.error);
+    work(transaction.objectStore("images"));
+  });
+}
+// Read the images these cards use into memory. Returns how many were added.
+async function loadUploadedImages(sites) {
+  const missing = [...new Set(imageRefs(sites))].filter((ref) => !uploadedImages.has(ref));
+  if (!missing.length) return 0;
+  const before = uploadedImages.size;
+  try {
+    await imageTransaction("readonly", (store) => {
+      for (const ref of missing) {
+        const request = store.get(ref);
+        request.onsuccess = () => {
+          if (request.result?.data) uploadedImages.set(ref, request.result.data);
+        };
+      }
+    });
+  } catch {
+    // Cards fall back to their generic icon.
+  }
+  return uploadedImages.size - before;
+}
+// Move data URLs into IndexedDB and return copies of the cards that refer to them.
+async function storeUploadedImages(sites) {
+  const refs = new Map();
+  for (const site of sites)
+    for (const field of IMAGE_FIELDS)
+      if (/^data:/i.test(site[field] || "") && !refs.has(site[field])) refs.set(site[field], `idb:${newId()}`);
+  if (!refs.size) return sites;
+  try {
+    await imageTransaction("readwrite", (store) => {
+      for (const [data, ref] of refs) store.put({ data, savedAt: Date.now() }, ref);
+    });
+  } catch {
+    return sites;
+  }
+  for (const [data, ref] of refs) uploadedImages.set(ref, data);
+  return sites.map((site) => {
+    const copy = { ...site };
+    for (const field of IMAGE_FIELDS) if (refs.has(copy[field])) copy[field] = refs.get(copy[field]);
+    return copy;
+  });
+}
+// Cards saved by earlier versions hold their images inline. Move them once.
+async function migrateInlineImages() {
+  if (storageLocked || !websites.some((site) => IMAGE_FIELDS.some((field) => /^data:/i.test(site[field] || ""))))
+    return;
+  const before = savedLibrary;
+  const moved = await storeUploadedImages(websites);
+  // Anything saved in the meantime wins. The next visit tries again.
+  if (moved === websites || storageLocked || savedLibrary !== before || JSON.stringify(websites) !== before) return;
+  try {
+    if (localStorage.getItem(STORAGE_KEY) !== storedSnapshot) return;
+    // Swap only the images in the saved text, so every other field stays as it was.
+    let next = storedSnapshot;
+    websites.forEach((site, index) => {
+      for (const field of IMAGE_FIELDS)
+        if (site[field] !== moved[index][field])
+          next = next.replaceAll(JSON.stringify(site[field]), JSON.stringify(moved[index][field]));
+    });
+    localStorage.setItem(STORAGE_KEY, next);
+    websites = moved;
+    storedSnapshot = next;
+    savedLibrary = JSON.stringify(moved);
+  } catch {
+    // The inline copies are still saved and keep working.
+  }
+}
+// Delete images that no saved card mentions any more.
+async function removeUnusedImages() {
+  if (storageLocked) return;
+  try {
+    await imageTransaction("readwrite", (store) => {
+      const request = store.openCursor();
+      request.onsuccess = () => {
+        const cursor = request.result;
+        if (!cursor) return;
+        const raw = localStorage.getItem(STORAGE_KEY) || "";
+        if (!raw.includes(cursor.key) && Date.now() - cursor.value.savedAt > IMAGE_KEEP) cursor.delete();
+        cursor.continue();
+      };
+    });
+  } catch {}
 }
 
 function loadPreferences() {
@@ -411,6 +587,15 @@ function savePreferences() {
     warnStorage("View preferences could not be saved.");
   }
 }
+function syncPreferences() {
+  const saved = loadPreferences();
+  sortMode = sortModes.includes(saved.sortMode) ? saved.sortMode : "library";
+  compactView = !!saved.compactView;
+  websiteLogos = saved.websiteLogos !== false;
+  applyViewPreferences();
+  $("#websiteLogosToggle").checked = websiteLogos;
+  $("#refreshLogosButton").disabled = !websiteLogos;
+}
 function applyViewPreferences() {
   sortSelect.value = sortMode;
   document.body.classList.toggle("compact-view", compactView);
@@ -421,6 +606,11 @@ function applyViewPreferences() {
 
 function openLibraryTools() {
   $("#exportLibraryButton").disabled = storageLocked;
+  $("#recoveryTools").hidden = !storageLocked && !skippedSites.length;
+  $("#recoveryText").textContent = storageLocked
+    ? "Your saved library could not be read. Download the original data before starting again."
+    : `${skippedSites.length} saved ${skippedSites.length === 1 ? "website" : "websites"} could not be read. Download the original data before removing ${skippedSites.length === 1 ? "it" : "them"}.`;
+  $("#discardDataButton").textContent = storageLocked ? "Start again" : "Remove unreadable";
   $("#backupCount").textContent =
     `${websites.length} ${websites.length === 1 ? "website" : "websites"} ready`;
   $("#websiteLogosToggle").checked = websiteLogos;
@@ -431,25 +621,74 @@ function closeLibraryTools() {
   toolsDialog.close();
   $("#importLibraryInput").value = "";
 }
-function exportLibrary() {
+function downloadJson(data, name) {
+  const url = URL.createObjectURL(new Blob([data], { type: "application/json" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `${name}-${new Date().toISOString().slice(0, 10)}.json`;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+// The saved text as it is, for people to repair by hand. Only the image
+// references are filled in, because they mean nothing outside this browser.
+async function downloadOriginalData() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw === null) throw new Error();
+    const pattern = /idb:[a-z0-9-]+/gi;
+    await loadUploadedImages([...new Set(raw.match(pattern))].map((image) => ({ image })));
+    downloadJson(raw.replace(pattern, (ref) => uploadedImages.get(ref) || ref), "webdeck-original-data");
+    showToast("Original data downloaded");
+  } catch {
+    showToast("This browser is blocking access to the saved library.");
+  }
+}
+function discardUnreadableData() {
+  const question = storageLocked
+    ? "Delete the unreadable library from this browser and start again with the starter websites?"
+    : `Delete ${skippedSites.length} unreadable ${skippedSites.length === 1 ? "website" : "websites"} from this browser?`;
+  if (!confirm(question)) return;
+  if (storageLocked) {
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      return showToast("This browser is blocking access to the saved library.");
+    }
+    websites = loadLibrary();
+    savedLibrary = JSON.stringify(websites);
+  } else {
+    const removed = skippedSites;
+    skippedSites = [];
+    if (!saveLibrary()) {
+      if (!skippedSites.length) skippedSites = removed;
+      return;
+    }
+    warnStorage("");
+  }
+  closeLibraryTools();
+  renderAll();
+  showToast("Unreadable data removed");
+}
+async function exportLibrary() {
+  await loadUploadedImages(websites);
   const backup = {
     app: "WebDeck",
     version: 1,
     exportedAt: new Date().toISOString(),
-    websites,
+    // Backups carry the images themselves, so they work in any browser.
+    websites: websites.map((site) => {
+      const copy = { ...site };
+      for (const field of IMAGE_FIELDS) if (isImageRef(copy[field])) copy[field] = imageSource(copy[field]);
+      return copy;
+    }),
     preferences: { sortMode, compactView, websiteLogos },
   };
-  const url = URL.createObjectURL(new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `webdeck-backup-${new Date().toISOString().slice(0, 10)}.json`;
-  link.click();
-  URL.revokeObjectURL(url);
+  downloadJson(JSON.stringify(backup, null, 2), "webdeck-backup");
   showToast("WebDeck backup downloaded");
 }
 async function importLibrary(file) {
   try {
-    if (file.size > 16 * 1024 * 1024) throw new Error("Choose a backup under 16 MiB.");
+    if (file.size > 100 * 1024 * 1024) throw new Error("Choose a backup under 100 MiB.");
     let backup;
     try {
       backup = JSON.parse(await file.text());
@@ -459,7 +698,27 @@ async function importLibrary(file) {
     const incoming = Array.isArray(backup) ? backup : backup?.websites;
     if (!Array.isArray(incoming) || !incoming.length)
       throw new Error("That file does not contain any websites.");
-    const clean = incoming.map(cleanSite);
+    let clean = [],
+      problem;
+    for (const entry of incoming) {
+      try {
+        clean.push(cleanSite(entry));
+      } catch (error) {
+        problem ??= error;
+      }
+    }
+    if (!clean.length) throw problem;
+    const unreadable = incoming.length - clean.length;
+    // Original data downloads can mention images that only another browser has.
+    await loadUploadedImages(clean);
+    for (const site of clean)
+      for (const field of IMAGE_FIELDS)
+        if (isImageRef(site[field]) && !uploadedImages.has(site[field])) {
+          if (field === "logo") delete site.logo;
+          else site[field] = "";
+        }
+    clean = await storeUploadedImages(clean);
+    syncLibrary();
     const merged = [...websites];
     for (const site of clean) {
       const byId = merged.findIndex((item) => item.id === site.id);
@@ -479,7 +738,9 @@ async function importLibrary(file) {
     }
     closeLibraryTools();
     renderAll();
-    showToast(`${clean.length} ${clean.length === 1 ? "website" : "websites"} imported`);
+    showToast(
+      `${clean.length} ${clean.length === 1 ? "website" : "websites"} imported${unreadable ? `, ${unreadable} could not be read` : ""}`,
+    );
   } catch (error) {
     showToast(error.message || "Could not import that backup.");
   } finally {
@@ -605,8 +866,8 @@ function cachedLogo(origin) {
 function logoChain(site) {
   const chain = [],
     mode = logoMode(site);
-  if (mode === "custom") chain.push({ src: site.logo, kind: site.logoKind || customLogoKind(site.logo) });
-  if (mode === "legacy") chain.push({ src: site.image, kind: "legacy" });
+  const own = imageSource(mode === "custom" ? site.logo : mode === "legacy" ? site.image : "");
+  if (own) chain.push({ src: own, kind: mode === "legacy" ? "legacy" : site.logoKind || customLogoKind(own) });
   if (mode === "auto" && websiteLogos) {
     const found = cachedLogo(siteOrigin(site.url));
     if (found) chain.push({ src: found.src, kind: found.kind, small: found.small, auto: true });
@@ -774,8 +1035,9 @@ async function clearLogoCache() {
 
 function renderCard(site, index = 0, showShortcut = false) {
   const logo = renderLogo(site);
-  const artwork = site.artwork
-    ? `<img class="card-artwork" src="${escapeHtml(site.artwork)}" alt="" loading="lazy">`
+  const artworkSource = imageSource(site.artwork);
+  const artwork = artworkSource
+    ? `<img class="card-artwork" src="${escapeHtml(artworkSource)}" alt="" loading="lazy">`
     : "";
   const shortcut =
     showShortcut && index < 9 ? `<span class="shortcut-hint" aria-hidden="true">${index + 1}</span>` : "";
@@ -903,6 +1165,7 @@ function findSite(id) {
   return websites.find((site) => site.id === id);
 }
 function markSiteOpened(id, card = null) {
+  syncLibrary();
   const site = findSite(id);
   if (!site) return;
   site.openedAt = Date.now();
@@ -929,6 +1192,7 @@ function clearDropIndicators() {
 }
 function moveSite(sourceId, targetId, placeAfter = false) {
   if (!sourceId || !targetId || sourceId === targetId) return;
+  syncLibrary();
   const sourceIndex = websites.findIndex((site) => site.id === sourceId);
   if (sourceIndex < 0) return;
   const [source] = websites.splice(sourceIndex, 1);
@@ -943,6 +1207,7 @@ function moveSite(sourceId, targetId, placeAfter = false) {
   showToast(`${source.name} moved`);
 }
 function moveSiteByStep(id, direction) {
+  syncLibrary();
   const visibleIndex = visibleSites.findIndex((site) => site.id === id),
     target = visibleSites[visibleIndex + direction];
   if (!target) return;
@@ -963,6 +1228,7 @@ function moveSiteByStep(id, direction) {
 }
 
 function toggleFavorite(id) {
+  syncLibrary();
   const site = findSite(id);
   if (!site) return;
   site.favorite = !site.favorite;
@@ -1025,8 +1291,14 @@ function closeSidebar(returnFocus = false) {
   if (returnFocus && wasOpen && mobileSidebarQuery.matches) menuButton.focus();
 }
 
+// What the editor can change. Favourites and opening times are left to other tabs.
+function editorFields(site) {
+  return JSON.stringify(cleanSite({ ...site, favorite: false, openedAt: 0 }));
+}
 function openEditor(site = null) {
+  if (site && syncLibrary()) site = findSite(site.id);
   editingSite = site;
+  editorNotice("");
   $("#dialogTitle").textContent = site ? "Edit website" : "Add website";
   $("#siteId").value = site?.id || "";
   $("#siteName").value = site?.name || "";
@@ -1047,6 +1319,28 @@ function openEditor(site = null) {
   updateLogoPreview();
   dialog.showModal();
   setTimeout(() => $("#siteName").focus(), 0);
+}
+function editorNotice(message) {
+  $("#editorNotice").textContent = message;
+  $("#editorNotice").hidden = !message;
+}
+// Compare the card being edited with the saved one. The first save after another
+// tab changed it only explains what happened, so nothing is overwritten unnoticed.
+function checkEditedSite() {
+  if (!editingSite) return true;
+  const current = findSite(editingSite.id);
+  if (current && editorFields(current) === editorFields(editingSite)) {
+    editingSite = current;
+    return true;
+  }
+  editorNotice(
+    current
+      ? "This website was changed in another tab. Save again to replace those changes, or cancel to keep them."
+      : "This website was deleted in another tab. Save again to add it back, or cancel to leave it deleted.",
+  );
+  if (current) editingSite = current;
+  else editingSite = { ...editingSite, deleted: true };
+  return false;
 }
 function closeEditor() {
   dialog.close();
@@ -1225,9 +1519,14 @@ function validateUrl(value) {
   }
 }
 
+let savingSite = false;
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
+  if (savingSite) return;
+  savingSite = true;
   try {
+    syncLibrary();
+    if (!editingSite?.deleted && !checkEditedSite()) return;
     const url = validateUrl($("#siteUrl").value.trim());
     const [uploadedIcon, uploadedArtwork] = await Promise.all([
       readImage($("#siteImageFile").files[0], { maxDimension: 256, quality: 0.85 }),
@@ -1255,7 +1554,7 @@ form.addEventListener("submit", async (event) => {
           : existing.logoKind || "";
     }
     if (mode === "generic") logo = "none";
-    const updated = cleanSite({
+    const [updated] = await storeUploadedImages([cleanSite({
       id: existing.id || `site-${Date.now()}`,
       name: $("#siteName").value.trim(),
       url,
@@ -1278,8 +1577,16 @@ form.addEventListener("submit", async (event) => {
           : existing.description,
       favorite: existing.favorite || false,
       openedAt: existing.openedAt || 0,
-    });
-    if (existing.id) websites = websites.map((site) => (site.id === existing.id ? updated : site));
+    })]);
+    if (!dialog.open) return;
+    syncLibrary();
+    if (!existing.deleted && !checkEditedSite()) return;
+    const saved = existing.id && findSite(existing.id);
+    if (saved) {
+      updated.favorite = saved.favorite;
+      updated.openedAt = saved.openedAt;
+    }
+    if (saved) websites = websites.map((site) => (site.id === existing.id ? updated : site));
     else websites.push(updated);
     if (!saveLibrary()) return;
     activeCategory = "All";
@@ -1289,6 +1596,8 @@ form.addEventListener("submit", async (event) => {
     showToast(existing.id ? "Website updated" : "Website added to WebDeck");
   } catch (error) {
     showToast(error.message || "Could not save this website.");
+  } finally {
+    savingSite = false;
   }
 });
 
@@ -1390,15 +1699,19 @@ cardMenu.addEventListener("click", (event) => {
   if (action === "move") {
     const typed = prompt(`Move ${site.name} to which category?`, site.category)?.trim();
     if (!typed) return refocus();
+    syncLibrary();
+    const current = findSite(site.id);
+    if (!current) return showToast(`${site.name} was deleted in another tab.`);
     if (isReservedCategory(typed)) return showToast("Choose another category name.");
     const category = resolveCategoryName(typed);
-    site.category = category;
+    current.category = category;
     if (!saveLibrary()) return;
     renderAll();
     refocus();
     showToast(`${site.name} moved to ${category}`);
   }
   if (action === "delete" && confirm(`Delete ${site.name} from WebDeck?`)) {
+    syncLibrary();
     websites = websites.filter((item) => item.id !== site.id);
     if (!saveLibrary()) return;
     renderAll();
@@ -1503,6 +1816,8 @@ $("#logoCandidates").addEventListener("click", (event) => {
 });
 $("#toolsClose").addEventListener("click", closeLibraryTools);
 $("#exportLibraryButton").addEventListener("click", exportLibrary);
+$("#downloadOriginalButton").addEventListener("click", downloadOriginalData);
+$("#discardDataButton").addEventListener("click", discardUnreadableData);
 $("#importLibraryInput").addEventListener("change", (event) => {
   const file = event.target.files[0];
   if (file) importLibrary(file);
@@ -1590,10 +1905,31 @@ function updateGreeting() {
   const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
   $("#greeting").textContent = `${greeting}.`;
 }
+// Other open tabs report their changes here. The category, search and any
+// unsaved edits in this tab stay as they are.
+addEventListener("storage", (event) => {
+  if (event.storageArea !== localStorage) return;
+  if (event.key === PREFERENCES_KEY || event.key === null) {
+    syncPreferences();
+    renderAll();
+  }
+  if (event.key === STORAGE_KEY || event.key === null) {
+    syncLibrary();
+    if (toolsDialog.open)
+      $("#backupCount").textContent = `${websites.length} ${websites.length === 1 ? "website" : "websites"} ready`;
+  }
+});
+
 updateGreeting();
 applyViewPreferences();
-renderAll();
 syncSidebarInert();
+(async () => {
+  // Wait for uploaded images only when a card uses one, so cards never flash a fallback.
+  if (imageRefs(websites).length) await loadUploadedImages(websites);
+  renderAll();
+  await migrateInlineImages();
+  await removeUnusedImages();
+})();
 if (!storageLocked && storedSnapshot === null) {
   $("#librarySubtitle").textContent =
     "Star a favourite or add a website. Use Library tools to back up this browser’s collection.";

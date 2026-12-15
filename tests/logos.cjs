@@ -152,10 +152,13 @@ async function checkLogos(browser, app) {
     assert.equal(await logo(page, "missing").count(), 0);
     assert.match(await art(page, "missing").getAttribute("class"), /logo-missing/);
     assert.ok(await art(page, "missing").locator(".logo-fallback").isVisible());
-    // An icon saved before this feature is shown as it was and the library is not rewritten.
+    // An icon saved before this feature is shown as it was and other fields are not rewritten.
     assert.equal(await logo(page, "legacy").getAttribute("src"), legacyImage);
     assert.match(await logo(page, "legacy").getAttribute("class"), /logo-legacy/);
-    assert.deepEqual(await read(page), seed);
+    // Only its inline image moves to IndexedDB.
+    const unchanged = await read(page);
+    assert.match(unchanged.at(-1).image, /^idb:/);
+    assert.deepEqual(unchanged, [...seed.slice(0, -1), { ...seed.at(-1), image: unchanged.at(-1).image }]);
     const cache = await read(page, LOGOS);
     assert.equal(cache[sharp.origin].src, sharp.origin + "/apple-touch-icon.png");
     assert.equal(cache[small.origin].small, true);
@@ -254,7 +257,7 @@ async function checkLogos(browser, app) {
     );
     await save(page);
     stored = (await read(page)).find((site) => site.id === "small");
-    assert.match(stored.logo, /^data:image\/png;base64,/);
+    assert.match(stored.logo, /^idb:/);
     assert.equal(stored.logoKind, "plate");
     assert.match(await logo(page, "small").getAttribute("src"), /^data:image\/png/);
 

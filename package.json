@@ -3,7 +3,7 @@
   "version": "0.2.0",
   "private": true,
   "scripts": {
-    "test": "node --check script.js && node --check sw.js && node tests/library.cjs && node tests/logos.cjs"
+    "test": "node --check script.js && node --check sw.js && node tests/library.cjs && node tests/logos.cjs && node tests/storage.cjs"
   },
   "devDependencies": {
     "playwright": "1.66.0"

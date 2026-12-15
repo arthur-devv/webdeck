@@ -31,4 +31,14 @@ Right-click a card or use **•••** for launch, favourite, edit, move and de
 
 ## Backups
 
-Open **Library tools → Export backup** and store the JSON privately. **Import & merge** accepts a WebDeck export or an array of cards. Exact ID matches take priority, followed by normalised URL matches. Other cards stay in place. A backup with preferences also restores the sort, density and website logo setting. Logo choices travel with each card. Export first if you might need to undo changes. Imports are limited to 16 MiB and browser storage quotas still apply.
+Open **Library tools → Export backup** and store the JSON privately. **Import & merge** accepts a WebDeck export or an array of cards. Exact ID matches take priority, followed by normalised URL matches. Other cards stay in place. A backup with preferences also restores the sort, density and website logo setting. Logo choices travel with each card. Export first if you might need to undo changes. Imports are limited to 100 MiB and browser storage quotas still apply. Cards in the file that cannot be read are skipped, and WebDeck tells you how many.
+
+Uploaded logos and artwork are kept in the browser's IndexedDB storage, separately from your cards. Backups include them, so one file restores everything.
+
+## Using several tabs
+
+Changes appear in every open WebDeck tab straight away. Each tab keeps its own category, search and unsaved edits. If the website you are editing was changed or deleted in another tab, WebDeck explains that and asks you to save again before it replaces anything.
+
+## If some saved data cannot be read
+
+WebDeck hides the affected cards, keeps them in storage and lets you use the rest of the library. If nothing can be read, it shows the starter websites read-only. In both cases open **Library tools** and choose **Download original data** to keep a copy, then **Remove unreadable** or **Start again**.

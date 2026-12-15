@@ -276,7 +276,8 @@ async function check(engine, base) {
       await first.locator(".card-description").textContent(),
       "Open Example edited from your WebDeck library."
     );
-    assert.match((await read()).at(-1).artwork, /^data:image\/png/);
+    assert.match((await read()).at(-1).artwork, /^idb:/);
+    assert.match(await first.locator(".card-artwork").getAttribute("src"), /^data:image\/png/);
     await click("#addSiteButton");
     await p.fill("#siteName", "Large upload");
     await p.fill("#siteUrl", "https://large.example.com");
@@ -314,7 +315,9 @@ async function check(engine, base) {
     await click(".save-site-button");
     await p.waitForSelector("#siteDialog", { state: "hidden" });
     const savedLarge = (await read()).find((s) => s.name === "Large upload");
-    assert.ok(savedLarge && savedLarge.artwork.length < 1_000_000);
+    assert.ok(savedLarge);
+    const largeSource = await p.evaluate((ref) => imageSource(ref), savedLarge.artwork);
+    assert.ok(largeSource.startsWith("data:image/") && largeSource.length < 1_000_000);
     // A see-through logo stays see-through, even where a JPEG would be smaller.
     const alpha = await p.evaluate(async () => {
       const canvas = document.createElement("canvas");
@@ -480,8 +483,8 @@ async function check(engine, base) {
     assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await p.evaluate((k) => localStorage.setItem(k, "[]"), key);
     await first.locator(".card-star").click();
-    assert.deepEqual(await read(), []);
-    assert.ok(await p.isVisible("#storageWarning"));
+    assert.deepEqual(await read(), [], "a change made elsewhere is never overwritten");
+    assert.equal(await grid.count(), 0, "the library catches up instead of locking");
     await p.reload();
     assert.equal(await grid.count(), 0);
     // Libraries saved before reserved names ignored letter case must still load.

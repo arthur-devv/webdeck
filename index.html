@@ -83,6 +83,7 @@
         <label><span>Upload artwork</span><input id="siteArtworkFile" type="file" accept="image/*"></label>
       </div>
       <p class="form-note">Website logos load from the website itself, without a referrer, and stay cached in this browser. Large uploads are scaled down before saving. Other remote images load from their providers.</p>
+      <p class="editor-notice" id="editorNotice" role="alert" hidden></p>
       <div class="dialog-actions"><button class="secondary-button" id="cancelSiteButton" type="button">Cancel</button><button class="save-site-button" type="submit">Save website</button></div>
     </form>
   </dialog>
@@ -96,6 +97,11 @@
       <div class="logo-settings">
         <label class="logo-toggle"><input type="checkbox" id="websiteLogosToggle" checked><span><strong>Website logos</strong><small>Load each card’s logo from its own website. Turn off to use only the built-in icons.</small></span></label>
         <button class="secondary-button" id="refreshLogosButton" type="button">Refresh logos</button>
+      </div>
+      <div class="recovery-tools" id="recoveryTools" hidden>
+        <p id="recoveryText"></p>
+        <button class="secondary-button" id="downloadOriginalButton" type="button">Download original data</button>
+        <button class="secondary-button danger-button" id="discardDataButton" type="button">Remove unreadable</button>
       </div>
       <p class="tools-note">Only import trusted files. Matching IDs or URLs update existing cards. Remote images may load immediately.</p>
     </div>

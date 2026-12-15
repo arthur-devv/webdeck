@@ -1424,7 +1424,7 @@ function offerDeleteUndo(site, index) {
   offerUndo(`${site.name} deleted`, async () => {
     // Another tab may have cleaned up the images in the meantime.
     const inline = { ...site };
-    for (const field of IMAGE_FIELDS) if (isImageRef(inline[field])) inline[field] = imageSource(inline[field]);
+    for (const field of IMAGE_FIELDS) if (isImageRef(inline[field])) inline[field] = imageSource(inline[field]) || inline[field];
     const [restored] = await storeUploadedImages([inline]);
     syncLibrary();
     if (findSite(site.id)) return;

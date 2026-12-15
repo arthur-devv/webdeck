@@ -107,6 +107,13 @@ async function checkBasics(browser, base) {
     await p.keyboard.press("Control+z");
     await p.locator("#toast", { hasText: "alpha restored" }).waitFor();
     assert.deepEqual(await names(), ["alpha", "beta", "alphabet"]);
+    // Undo keeps an image reference even when the image itself could not be read.
+    await seed([site("pictured", { artwork: "idb:unread" })]);
+    await remove("pictured");
+    await p.click("#toast button");
+    await p.locator("#toast", { hasText: "pictured restored" }).waitFor();
+    assert.equal((await read())[0].artwork, "idb:unread");
+    await seed(before);
     console.log("undo after delete passed");
 
     // Addresses, descriptions and duplicates in the editor.

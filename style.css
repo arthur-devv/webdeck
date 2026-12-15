@@ -108,3 +108,4 @@ body.compact-view .library-section:not(.quick-section) .card-description{display
 @media(max-width:520px){.logo-custom{grid-template-columns:1fr}.logo-picker-main{align-items:flex-start}.logo-preview{flex-basis:96px}.logo-settings{flex-direction:column;align-items:stretch}}
 .editor-notice{margin:14px 0 0;padding:10px 12px;border:1px solid rgba(255,206,147,.35);border-radius:9px;background:rgba(255,206,147,.07);color:#ffce93;font-size:11px;line-height:1.5}
 .recovery-tools{display:flex;flex-wrap:wrap;gap:9px;margin-top:12px;padding:13px;border:1px solid rgba(255,206,147,.35);border-radius:12px;background:rgba(255,206,147,.06)}.recovery-tools[hidden]{display:none}.recovery-tools p{flex:1 0 100%;margin:0;color:#ffce93;font-size:10px;line-height:1.5}.danger-button{color:#ff9aa5}
+.recovery-tools button{padding:9px 13px;border-radius:8px;font-size:10px;font-weight:800;cursor:pointer}

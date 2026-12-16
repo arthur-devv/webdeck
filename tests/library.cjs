@@ -246,6 +246,49 @@ async function checkBasics(browser, base) {
   }
 }
 
+// The greeting follows the time of day in a tab left open, using a fake clock.
+async function checkGreeting(browser, base) {
+  const context = await browser.newContext({ reducedMotion: "reduce", serviceWorkers: "block" });
+  try {
+    await context.route("**/*", (route) =>
+      route.request().url().startsWith(base) ? route.continue() : route.abort()
+    );
+    const p = await context.newPage();
+    p.setDefaultTimeout(12000);
+    const errors = [];
+    p.on("pageerror", (e) => errors.push(e.message));
+    await p.clock.install({ time: new Date("2026-01-01T09:00:00") });
+    await p.goto(base);
+    assert.equal(await p.textContent("#greeting"), "Good morning.");
+    // Returning to the tab after 18:00 shows the evening greeting.
+    await p.clock.setSystemTime(new Date("2026-01-01T20:00:00"));
+    await p.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    assert.equal(await p.textContent("#greeting"), "Good evening.");
+    // Refreshing again at the same time of day does not rewrite the heading.
+    const rewrites = await p.evaluate(async () => {
+      let count = 0;
+      const observer = new MutationObserver((records) => {
+        count += records.length;
+      });
+      observer.observe(document.querySelector("#greeting"), { childList: true, characterData: true, subtree: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+      await Promise.resolve();
+      await Promise.resolve();
+      observer.disconnect();
+      return count;
+    });
+    assert.equal(rewrites, 0);
+    // The once-a-minute timer catches the change while the tab stays visible.
+    await p.clock.setSystemTime(new Date("2026-01-02T09:00:00"));
+    await p.clock.fastForward("01:00");
+    assert.equal(await p.textContent("#greeting"), "Good morning.");
+    assert.deepEqual(errors, []);
+    console.log("greeting updates with the time of day passed");
+  } finally {
+    await context.close();
+  }
+}
+
 async function check(engine, base) {
   const browser = await engine.launch(engine === chromium ? { channel: "chromium" } : {});
   try {
@@ -758,6 +801,7 @@ async function check(engine, base) {
     assert.deepEqual(errors, []);
     console.log("mobile navigation, empty, corrupt and quota-limited storage passed");
     await checkBasics(browser, base);
+    await checkGreeting(browser, base);
   } finally {
     await browser.close();
   }

@@ -2143,8 +2143,16 @@ document.addEventListener("keydown", (event) => {
 function updateGreeting() {
   const hour = new Date().getHours();
   const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
-  $("#greeting").textContent = `${greeting}.`;
+  const heading = $("#greeting");
+  const text = `${greeting}.`;
+  if (heading.textContent !== text) heading.textContent = text;
 }
+// A pinned tab can stay open across noon and 18:00, so refresh the greeting
+// when the tab is shown again and once a minute while it stays on screen.
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) updateGreeting();
+});
+setInterval(updateGreeting, 60000);
 // Other open tabs report their changes here. The category, search and any
 // unsaved edits in this tab stay as they are.
 addEventListener("storage", (event) => {

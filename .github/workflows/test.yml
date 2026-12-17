@@ -13,7 +13,16 @@ concurrency:
 
 jobs:
   test:
-    name: npm test (Chromium and Firefox)
+    name: npm test (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Chromium and Firefox
+            browsers: chromium firefox
+          - name: WebKit
+            browsers: webkit
+            engine: webkit
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -27,6 +36,8 @@ jobs:
       - name: Install test tools
         run: npm ci --ignore-scripts
       - name: Install browsers
-        run: npx playwright install --with-deps chromium firefox
+        run: npx playwright install --with-deps ${{ matrix.browsers }}
       - name: Run the test suite
+        env:
+          ENGINE: ${{ matrix.engine }}
         run: npm test

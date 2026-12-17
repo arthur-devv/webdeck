@@ -44,7 +44,7 @@ npx playwright install chromium firefox
 npm test
 ```
 
-`npm test` checks the JavaScript syntax, then runs the browser suites in Chromium and Firefox. Tests start a temporary loopback server under a subdirectory and use disposable profiles. `tests/logos.cjs` serves fake websites on other loopback ports, so no test contacts a real service.
+The Tests workflow runs the browser suites in Chromium, Firefox and WebKit on every pull request. Locally, `npm test` checks the JavaScript syntax and runs the Chromium and Firefox suites. Run `ENGINE=webkit npm test` for the WebKit check. Tests start a temporary loopback server under a subdirectory and use disposable profiles. `tests/logos.cjs` serves fake websites on other loopback ports, so no test contacts a real service.
 
 Useful options:
 

@@ -17,6 +17,8 @@ const types = {
 };
 const server = http.createServer((req, res) => {
   const pathname = new URL(req.url, "http://localhost").pathname;
+  // A background tab can start navigating before Playwright can intercept it.
+  if (pathname === "/webdeck/example.html") return res.end("Example");
   const name = pathname.replace(/^\/webdeck\//, "") || "index.html";
   if (!pathname.startsWith("/webdeck/") || !/^[\w.-]+(\/[\w.-]+)?$/.test(name) || name.includes("..")) {
     res.writeHead(404).end();
@@ -425,11 +427,12 @@ async function check(engine, base) {
     const preferencesKey = "webdeck-view-preferences-v1";
     const originalRecentLibrary = await p.evaluate((k) => localStorage.getItem(k), key);
     const originalRecentPreferences = await p.evaluate((k) => localStorage.getItem(k), preferencesKey);
+    const recentUrl = base + "example.html";
     const recentFixture = [
-      { id: "opened-old", name: "Older", category: "Testing", url: "https://example.com/", openedAt: 100 },
-      { id: "opened-new", name: "Newer", category: "Testing", url: "https://example.com/", openedAt: 200 },
-      { id: "never-b", name: "Never B", category: "Testing", url: "https://example.com/", openedAt: 0 },
-      { id: "never-a", name: "Never A", category: "Testing", url: "https://example.com/", openedAt: 0 },
+      { id: "opened-old", name: "Older", category: "Testing", url: recentUrl, openedAt: 100 },
+      { id: "opened-new", name: "Newer", category: "Testing", url: recentUrl, openedAt: 200 },
+      { id: "never-b", name: "Never B", category: "Testing", url: recentUrl, openedAt: 0 },
+      { id: "never-a", name: "Never A", category: "Testing", url: recentUrl, openedAt: 0 },
     ];
     await p.evaluate(
       ([libraryKey, viewKey, sites]) => {
@@ -447,14 +450,47 @@ async function check(engine, base) {
     assert.deepEqual(await orderedIds(), ["opened-new", "opened-old", "never-a", "never-b"]);
     assert.equal(await p.locator("#websiteGrid .card-drag").count(), 0);
 
-    const openedTabPromise = p.context().waitForEvent("page", { timeout: 6000 });
-    await p.locator('#websiteGrid article[data-site-id="never-a"] .card-open-link').click();
-    const openedTab = await openedTabPromise;
-    await openedTab.waitForURL("https://example.com/");
-    await openedTab.close();
-    await p.waitForFunction(() => document.querySelector("#websiteGrid article")?.dataset.siteId === "never-a");
+    const cardLink = (id) => p.locator(`#websiteGrid article[data-site-id="${id}"] .card-open-link`);
+    const openedAt = async (id) => (await read()).find((site) => site.id === id).openedAt;
+    await cardLink("never-b").click({ button: "right" });
+    assert.ok(await p.locator("#cardMenu").isVisible());
+    assert.equal(await openedAt("never-b"), 0);
+    assert.equal(p.context().pages().length, 1);
+    await p.keyboard.press("Escape");
+
+    // Two writes can share a timestamp, so count the saves for each launch.
+    const saves = await p.evaluateHandle((libraryKey) => {
+      const original = Storage.prototype.setItem;
+      let count = 0;
+      Storage.prototype.setItem = function (name, value) {
+        if (name === libraryKey) count++;
+        return original.call(this, name, value);
+      };
+      return { count: () => count, original };
+    }, key);
+    for (const [id, options] of [
+      ["opened-old", { button: "middle" }],
+      ["opened-new", { modifiers: ["ControlOrMeta"] }],
+      ["never-a", {}],
+    ]) {
+      const before = await openedAt(id);
+      const writes = await saves.evaluate((s) => s.count());
+      const [tab] = await Promise.all([
+        p.context().waitForEvent("page", { timeout: 12000 }),
+        cardLink(id).click(options),
+      ]);
+      await tab.waitForURL(recentUrl);
+      assert.equal(p.context().pages().length, 2);
+      await tab.close();
+      assert.ok((await openedAt(id)) > before, `expected a new openedAt for ${id}`);
+      assert.equal(await saves.evaluate((s) => s.count()), writes + 1);
+      await p.waitForFunction((id) => document.querySelector("#websiteGrid article")?.dataset.siteId === id, id);
+    }
+    await saves.evaluate((s) => {
+      Storage.prototype.setItem = s.original;
+    });
+    await saves.dispose();
     assert.deepEqual(await orderedIds(), ["never-a", "opened-new", "opened-old", "never-b"]);
-    assert.ok((await read()).find((site) => site.id === "never-a").openedAt > 0);
 
     await click("#libraryToolsButton");
     const recentDownloadPromise = p.waitForEvent("download");

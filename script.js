@@ -1184,13 +1184,14 @@ function renderCard(site, index = 0, showShortcut = false) {
 
 function hydrateCards(container) {
   container.querySelectorAll(".site-logo").forEach(watchLogo);
-  container
-    .querySelectorAll(".card-open-link")
-    .forEach((link) =>
-      link.addEventListener("click", () =>
-        markSiteOpened(link.closest(".website-card")?.dataset.siteId, link.closest(".website-card")),
-      ),
-    );
+  container.querySelectorAll(".card-open-link").forEach((link) => {
+    const card = link.closest(".website-card");
+    const recordOpen = () => markSiteOpened(card?.dataset.siteId, card);
+    link.addEventListener("click", recordOpen);
+    link.addEventListener("auxclick", (event) => {
+      if (event.button === 1) recordOpen();
+    });
+  });
 }
 
 function renderCategories() {

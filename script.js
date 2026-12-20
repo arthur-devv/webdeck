@@ -2116,13 +2116,14 @@ document.addEventListener("keydown", (event) => {
   }
   if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
   const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName);
-  if (event.key === "/" && !typing && !document.querySelector("dialog[open]")) {
+  const menuOpen = !cardMenu.hidden;
+  if (event.key === "/" && !typing && !menuOpen && !document.querySelector("dialog[open]")) {
     event.preventDefault();
     $(".search-box").classList.add("open");
     searchInput.focus();
     return;
   }
-  if (/^[1-9]$/.test(event.key) && !typing && !document.querySelector("dialog[open]")) {
+  if (/^[1-9]$/.test(event.key) && !event.repeat && !typing && !menuOpen && !document.querySelector("dialog[open]")) {
     const site = visibleSites[Number(event.key) - 1];
     if (site) {
       event.preventDefault();

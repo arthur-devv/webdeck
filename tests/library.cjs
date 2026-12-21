@@ -763,6 +763,22 @@ async function check(engine, base) {
     assert.ok(await cardMenu.isHidden());
     assert.equal(await menuButton.getAttribute("aria-expanded"), "false");
     assert.ok(await menuButton.evaluate((el) => el === document.activeElement));
+    // Scrolling or resizing closes the menu instead of leaving it over another card.
+    await p.keyboard.press("Enter");
+    assert.equal(await menuButton.getAttribute("aria-expanded"), "true");
+    await p.evaluate(() => window.scrollTo(0, 400));
+    await p.waitForFunction(() => document.getElementById("cardMenu").hidden);
+    assert.equal(await menuButton.getAttribute("aria-expanded"), "false");
+    assert.ok((await p.evaluate(() => window.scrollY)) > 0, "closing on scroll does not jump back");
+    await p.evaluate(() => window.scrollTo(0, 0));
+    await menuButton.focus();
+    await p.keyboard.press("Enter");
+    assert.equal(await menuButton.getAttribute("aria-expanded"), "true");
+    await p.setViewportSize({ width: 1440, height: 900 });
+    await p.waitForFunction(() => document.getElementById("cardMenu").hidden);
+    assert.equal(await menuButton.getAttribute("aria-expanded"), "false");
+    await p.setViewportSize({ width: 1440, height: 940 });
+    await menuButton.focus();
     await p.keyboard.press("Enter");
     await p.keyboard.press("Tab");
     assert.ok(await cardMenu.isHidden());

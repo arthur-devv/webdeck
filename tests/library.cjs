@@ -667,6 +667,31 @@ async function check(engine, base) {
       await tab.close();
     }
     assert.ok((await read()).at(-1).openedAt);
+
+    // Holding a number key opens one tab, and shortcuts do nothing while a card menu is open.
+    const shortcutTabs = [];
+    const countShortcutTab = (tab) => shortcutTabs.push(tab);
+    p.context().on("page", countShortcutTab);
+    await p.keyboard.down("1");
+    await p.keyboard.down("1");
+    await p.keyboard.down("1");
+    await p.keyboard.up("1");
+    await p.waitForTimeout(300);
+    assert.equal(shortcutTabs.length, 1);
+    for (const tab of shortcutTabs) await tab.close();
+    shortcutTabs.length = 0;
+    await first.hover();
+    await first.locator(".card-menu-button").click();
+    assert.equal(await p.locator("#cardMenu").isVisible(), true);
+    await p.keyboard.press("1");
+    await p.keyboard.press("/");
+    await p.waitForTimeout(300);
+    assert.equal(shortcutTabs.length, 0);
+    assert.notEqual(await p.evaluate(() => document.activeElement.id), "searchInput");
+    assert.equal(await p.locator("#cardMenu").isVisible(), true);
+    await p.keyboard.press("Escape");
+    p.context().off("page", countShortcutTab);
+
     p.once("dialog", (d) => d.accept("Moved"));
     await menu("move");
     await click("[data-category=Moved]");

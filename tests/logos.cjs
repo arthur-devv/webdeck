@@ -56,7 +56,7 @@ async function serveSite(icons) {
     const pathname = new URL(req.url, "http://localhost").pathname;
     site.requests.push(pathname);
     const body = site.broken ? null : icons[pathname];
-    if (!body) return res.writeHead(404, { "Content-Type": "text/html" }).end("<h1>Not found</h1>");
+    if (!body) return res.writeHead(404, { "Content-Type": "text/html", "Cache-Control": "no-store" }).end("<h1>Not found</h1>");
     res.writeHead(200, { "Content-Type": "image/png", "Cache-Control": "no-store" }).end(body);
   });
   site.requests = [];
@@ -217,7 +217,7 @@ async function checkLogos(browser, app) {
     await page.waitForFunction(() =>
       document
         .querySelector('#websiteGrid [data-site-id="sharp"] .card-art')
-        .classList.contains("logo-missing"),
+        ?.classList.contains("logo-missing"),
     );
     await page.waitForTimeout(500);
     assert.ok(
@@ -330,7 +330,7 @@ async function checkLogos(browser, app) {
     await page.evaluate((key) => localStorage.removeItem(key), LOGOS);
     for (const site of [sharp, small, bare]) site.requests.length = 0;
     await page.reload();
-    await page.waitForTimeout(500);
+    await waitForLogo(page, "github", app.origin + "/webdeck/icons/github.svg");
     assert.deepEqual(sharp.requests, []);
     assert.deepEqual(bare.requests, ["/missing-logo.png"]);
     assert.match(await logo(page, "github").getAttribute("src"), /icons\/github\.svg$/);

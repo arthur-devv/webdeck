@@ -53,6 +53,13 @@ async function checkBasics(browser, base) {
     const site = (name, extra = {}) => ({ id: name, name, category: "Testing", url: `https://example.com/${name}`, ...extra });
     await p.goto(base);
 
+    // Use dark browser controls even when the operating system prefers light.
+    assert.equal(await p.evaluate(() => getComputedStyle(document.documentElement).colorScheme), "dark");
+    assert.equal(await p.getAttribute('meta[name="color-scheme"]', "content"), "dark");
+    for (const id of ["sortSelect", "siteCategory", "siteColor", "siteImageFile", "lookupIcon"]) {
+      assert.equal(await p.locator(`#${id}`).evaluate((el) => getComputedStyle(el).colorScheme), "dark", id);
+    }
+
     // The count covers every favourite, not only the five cards on show.
     await seed(Array.from({ length: 7 }, (_, i) => site(`fav${i}`, { favorite: true })));
     assert.equal(await p.locator("#favoritesGrid article").count(), 5);

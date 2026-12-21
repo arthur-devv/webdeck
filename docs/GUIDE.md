@@ -15,6 +15,8 @@ Choose **Library order** to rearrange cards. Drag the dotted handle before or af
 
 Use **Add website** with an address such as `example.com`. WebDeck adds `https://` when you leave it out, or `http://` for localhost. If the address is already in your library, it asks before adding a second card. The optional description appears on the card and is included in search. Type a new category or select one. All and Favourites are reserved. Remote artwork contacts its provider when displayed.
 
+WebDeck asks the browser to use dark controls for menus, file inputs and colour pickers, even when your device uses a light theme.
+
 ## Logos
 
 Cards show each website’s own logo. WebDeck asks the website for its standard icons, preferring a large app icon over a small favicon, and keeps the result in this browser. Starter cards also know where their services publish high-resolution icons. Requests go only to the website (or the icon host it uses) and carry no referrer.

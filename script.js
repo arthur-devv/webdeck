@@ -1398,7 +1398,7 @@ function openCardMenu(id, x, y, opener = null) {
   cardMenu.style.top = clamp(y, innerHeight - cardMenu.offsetHeight) + "px";
   if (opener) {
     opener.setAttribute("aria-expanded", "true");
-    cardMenu.querySelector("button").focus();
+    cardMenu.querySelector("button").focus({ preventScroll: true });
   }
 }
 function closeCardMenu(restoreFocus = false) {
@@ -1410,6 +1410,10 @@ function closeCardMenu(restoreFocus = false) {
   menuFromButton = false;
   menuOpener = null;
 }
+// The menu is fixed to the screen, so scrolling or resizing would leave it
+// floating over a different card. Close it without moving focus back.
+addEventListener("scroll", () => closeCardMenu(), { passive: true });
+addEventListener("resize", () => closeCardMenu());
 
 // Deletions and bookmark imports can be undone until the page is closed.
 const undoStack = [];

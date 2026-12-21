@@ -783,7 +783,20 @@ async function check(engine, base) {
       "focus lands on a card button after a delete",
     );
     console.log("add, upload, favourite, edit, launch, move, delete, export and import passed");
-    await p.setViewportSize({ width: 390, height: 844 });
+    await p.selectOption("#sortSelect", "name");
+    for (const width of [800, 600, 320, 390]) {
+      await p.setViewportSize({ width, height: 844 });
+      // Wait for the new viewport and the Sort control to finish resizing together.
+      await p.waitForFunction((w) => {
+        const sort = document.getElementById("sortSelect").getBoundingClientRect();
+        const fits = sort.height >= 40 && sort.left >= 0 && sort.right <= w;
+        return innerWidth === w && fits && document.documentElement.scrollWidth <= w;
+      }, width);
+    }
+    assert.equal(await p.inputValue("#sortSelect"), "name");
+    await p.selectOption("#sortSelect", "recent");
+    assert.equal(await p.inputValue("#sortSelect"), "recent");
+    await p.selectOption("#sortSelect", "library");
     // The media query reports the resize on the next frame.
     await p.waitForFunction(() => document.getElementById("sidebar").inert);
     await click("#menuButton");

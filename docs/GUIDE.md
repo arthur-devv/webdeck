@@ -2,7 +2,7 @@
 
 Select a category in the sidebar, or open the menu on a narrow screen. Search matches names, categories, descriptions and domains within the current category. If other categories also have matches, WebDeck says so. Press **Enter** in the search field to open the first result. Use **All websites** and clear the query to return to the full grid. Compact changes card size. Sorting and density persist in this browser, and exported preferences keep your sort choice. Choose **Recently opened** to put the last site you opened first. Sites you have never opened follow in alphabetical order. Opening a site with a middle-click also moves it to the top. Right-clicking to open the card menu leaves the order unchanged.
 
-Choose **Library order** to rearrange cards. Drag the dotted handle before or after a neighbour, or focus it with Tab and press an arrow key to swap with the previous or next visible card. The pinned row follows library order.
+Choose **Library order** to rearrange cards. Drag the dotted handle before or after a neighbour, or focus it with Tab and press an arrow key to swap with the previous or next visible card. On touch devices and for an alternative to dragging, open **•••** and choose **Move earlier** or **Move later**; unavailable directions are disabled. The pinned row follows library order.
 
 | Key | Action |
 | --- | --- |

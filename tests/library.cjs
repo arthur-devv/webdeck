@@ -31,6 +31,82 @@ const server = http.createServer((req, res) => {
   });
 });
 
+async function checkTouchReorder(browser, base) {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    isMobile: browser.browserType().name() !== "firefox",
+    hasTouch: true,
+    reducedMotion: "reduce",
+    serviceWorkers: "block",
+  });
+  try {
+    await context.route("**/*", (route) =>
+      route.request().url().startsWith(base) ? route.continue() : route.abort(),
+    );
+    const p = await context.newPage();
+    p.setDefaultTimeout(12000);
+    const order = () => p.locator("#websiteGrid h3").allTextContents();
+    const filter = async () => {
+      await p.tap("#menuButton");
+      await p.tap('[data-category="Testing"]');
+    };
+    const seed = [
+      { id: "touch-a", name: "A", category: "Testing", url: "https://example.com/a" },
+      { id: "touch-c", name: "C", category: "Other", url: "https://example.com/c" },
+      { id: "touch-b", name: "B", category: "Testing", url: "https://example.com/b" },
+    ];
+    await p.goto(base);
+    await p.evaluate(([k, sites]) => localStorage.setItem(k, JSON.stringify(sites)), [key, seed]);
+    await p.reload();
+    await filter();
+    const card = p.locator('#websiteGrid [data-site-id="touch-b"]');
+    const opener = card.locator(".card-menu-button");
+    const menu = p.locator("#cardMenu");
+    const earlier = menu.locator('[data-action="move-earlier"]');
+    const later = menu.locator('[data-action="move-later"]');
+    const focused = (item) => item.evaluate((el) => el === document.activeElement);
+    await opener.tap();
+    assert.ok(await earlier.isVisible(), "no drag handle is needed on a phone");
+    assert.ok(await later.isDisabled(), "last visible card cannot move later");
+    await earlier.tap();
+    assert.deepEqual(await order(), ["B", "A"]);
+    await card.locator(".card-menu-button:focus").waitFor();
+    await p.reload();
+    assert.deepEqual(await order(), ["B", "C", "A"], "the change persists, the hidden card stays put");
+    await filter();
+    await opener.tap();
+    assert.ok(await earlier.isDisabled(), "first visible card cannot move earlier");
+    await p.keyboard.press("End");
+    await p.keyboard.press("ArrowUp");
+    assert.ok(await focused(later));
+    await p.keyboard.press("ArrowUp");
+    assert.ok(await focused(menu.locator('[data-action="move"]')), "arrows skip the disabled move");
+    await later.tap();
+    assert.deepEqual(await order(), ["A", "B"]);
+    await card.locator(".card-menu-button:focus").waitFor();
+
+    await p.reload(); // The pinned row appears in the unfiltered library.
+    await card.locator(".card-star").tap();
+    await p.locator('#favoritesGrid [data-site-id="touch-b"] .card-menu-button').tap();
+    assert.ok(await menu.isVisible());
+    assert.ok((await earlier.isHidden()) && (await later.isHidden()), "the pinned row cannot be rearranged");
+    await p.keyboard.press("Escape");
+    await opener.tap();
+    assert.ok(await earlier.isVisible(), "a favourite can still move in the main grid");
+    await earlier.tap();
+    await card.locator(".card-menu-button:focus").waitFor();
+
+    await p.evaluate(() => localStorage.setItem("webdeck-view-preferences-v1", JSON.stringify({ sortMode: "name" })));
+    await p.reload();
+    await opener.tap();
+    assert.ok(await menu.isVisible());
+    assert.ok((await earlier.isHidden()) && (await later.isHidden()), "other sort modes cannot be rearranged");
+    console.log("touch menu reordering, filtered bounds, persistence and focus passed");
+  } finally {
+    await context.close();
+  }
+}
+
 // Adding, finding and restoring websites, each in a clean profile.
 async function checkBasics(browser, base) {
   const context = await browser.newContext({ reducedMotion: "reduce", serviceWorkers: "block" });
@@ -861,6 +937,7 @@ async function check(engine, base) {
     assert.equal(await read(), null);
     assert.deepEqual(errors, []);
     console.log("mobile navigation, empty, corrupt and quota-limited storage passed");
+    await checkTouchReorder(browser, base);
     await checkBasics(browser, base);
     await checkGreeting(browser, base);
   } finally {

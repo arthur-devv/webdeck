@@ -1346,13 +1346,14 @@ function moveSite(sourceId, targetId, placeAfter = false) {
   renderAll();
   showToast(`${source.name} moved`);
 }
-function moveSiteByStep(id, direction) {
+function moveSiteByStep(id, direction, focusSelector = ".card-drag") {
   syncLibrary();
   const visibleIndex = visibleSites.findIndex((site) => site.id === id),
     target = visibleSites[visibleIndex + direction];
-  if (!target) return;
+  if (visibleIndex < 0 || !target) return;
   const first = websites.findIndex((site) => site.id === id),
     second = websites.findIndex((site) => site.id === target.id);
+  if (first < 0 || second < 0) return;
   [websites[first], websites[second]] = [websites[second], websites[first]];
   if (!saveLibrary()) return;
   renderAll();
@@ -1361,7 +1362,7 @@ function moveSiteByStep(id, direction) {
     () =>
       [...grids.all.querySelectorAll(".website-card")]
         .find((card) => card.dataset.siteId === id)
-        ?.querySelector(".card-drag")
+        ?.querySelector(focusSelector)
         ?.focus(),
     0,
   );
@@ -1382,7 +1383,7 @@ function cardMenuButton(id) {
     .find((card) => card.dataset.siteId === id)
     ?.querySelector(".card-menu-button");
 }
-function openCardMenu(id, x, y, opener = null) {
+function openCardMenu(id, x, y, opener = null, sourceCard = opener?.closest(".website-card")) {
   const site = findSite(id);
   if (!site) return;
   closeCardMenu();
@@ -1392,6 +1393,13 @@ function openCardMenu(id, x, y, opener = null) {
   cardMenu.querySelector('[data-action="favorite"]').firstChild.textContent = site.favorite
     ? "Remove favourite "
     : "Favourite ";
+  const movable = sourceCard?.classList.contains("is-movable");
+  const index = visibleSites.findIndex((item) => item.id === id);
+  for (const [action, direction] of [["move-earlier", -1], ["move-later", 1]]) {
+    const button = cardMenu.querySelector(`[data-action="${action}"]`);
+    button.hidden = !movable;
+    button.disabled = !movable || !visibleSites[index + direction];
+  }
   cardMenu.hidden = false;
   const clamp = (value, max) => Math.max(12, Math.min(value, max - 12));
   cardMenu.style.left = clamp(x, innerWidth - cardMenu.offsetWidth) + "px";
@@ -1836,7 +1844,7 @@ document.addEventListener("contextmenu", (event) => {
   const card = event.target.closest(".website-card");
   if (!card) return;
   event.preventDefault();
-  openCardMenu(card.dataset.siteId, event.clientX, event.clientY);
+  openCardMenu(card.dataset.siteId, event.clientX, event.clientY, null, card);
 });
 
 grids.all.addEventListener("dragstart", (event) => {
@@ -1892,6 +1900,12 @@ cardMenu.addEventListener("click", (event) => {
   if (!action || !site) return;
   const fromButton = menuFromButton,
     cardIndex = [...grids.all.children].findIndex((card) => card.dataset.siteId === site.id);
+  const direction = action === "move-earlier" ? -1 : action === "move-later" ? 1 : 0;
+  if (direction) {
+    closeCardMenu();
+    moveSiteByStep(site.id, direction, ".card-menu-button");
+    return;
+  }
   closeCardMenu(true);
   // Keep focus on the card's button once the grid is rebuilt.
   const refocus = () => fromButton && (cardMenuButton(site.id) || searchInput).focus();
@@ -1931,7 +1945,7 @@ cardMenu.addEventListener("click", (event) => {
   }
 });
 cardMenu.addEventListener("keydown", (event) => {
-  const items = [...cardMenu.querySelectorAll("button")],
+  const items = [...cardMenu.querySelectorAll("button")].filter((item) => !item.hidden && !item.disabled),
     index = items.indexOf(document.activeElement);
   // Tab closes the menu and lets the browser move on from the ••• button.
   if (event.key === "Escape" || event.key === "Tab") {

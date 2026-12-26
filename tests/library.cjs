@@ -291,6 +291,65 @@ async function checkGreeting(browser, base) {
   }
 }
 
+// The global shortcuts must not fire while typing or while a dialog is open.
+async function checkShortcuts(browser, base) {
+  const context = await browser.newContext({ reducedMotion: "reduce", serviceWorkers: "block" });
+  try {
+    await context.route("**/*", (route) =>
+      route.request().url().startsWith(base) ? route.continue() : route.fulfill({ body: "Example" })
+    );
+    const p = await context.newPage();
+    p.setDefaultTimeout(12000);
+    const errors = [];
+    p.on("pageerror", (e) => errors.push(e.message));
+    await p.goto(base);
+    // One card whose name contains the digit, so it stays on show while searching for it.
+    const card = { id: "area", name: "Area 1", category: "Testing", url: "https://example.com/area" };
+    await p.evaluate(([k, v]) => localStorage.setItem(k, JSON.stringify(v)), [key, [card]]);
+    await p.reload();
+    const focused = () => p.evaluate(() => document.activeElement.id);
+    const opensNoTab = async (label) => {
+      await p.waitForTimeout(200);
+      assert.equal(context.pages().length, 1, `${label} must not open a website`);
+    };
+
+    // Digits typed in a field are text, not shortcuts.
+    await p.locator("#searchInput").pressSequentially("1");
+    assert.equal(await p.inputValue("#searchInput"), "1");
+    assert.equal(await p.locator("#websiteGrid article").count(), 1);
+    await opensNoTab("typing in search");
+    await p.fill("#searchInput", "");
+    await p.click("#addSiteButton");
+    await p.locator("#siteName").pressSequentially("Area 51");
+    assert.equal(await p.inputValue("#siteName"), "Area 51");
+    await opensNoTab("typing a name");
+
+    // With a dialog open, the shortcuts stay off even when no field has focus.
+    await p.focus("#cancelSiteButton");
+    await p.keyboard.press("/");
+    assert.equal(await focused(), "cancelSiteButton");
+    await p.click("#cancelSiteButton");
+    await p.click("#libraryToolsButton");
+    await p.waitForSelector("#toolsDialog[open]");
+    await p.keyboard.press("1");
+    await opensNoTab("pressing 1 in Library tools");
+    await p.keyboard.press("Escape");
+    await p.waitForSelector("#toolsDialog", { state: "hidden" });
+
+    // The same keys work again once nothing is in the way.
+    await p.keyboard.press("/");
+    assert.equal(await focused(), "searchInput");
+    await p.locator("#searchInput").blur();
+    const popup = context.waitForEvent("page");
+    await p.keyboard.press("1");
+    await (await popup).close();
+    assert.deepEqual(errors, []);
+    console.log("shortcuts ignored while typing and in dialogs passed");
+  } finally {
+    await context.close();
+  }
+}
+
 async function check(engine, base) {
   const browser = await engine.launch(engine === chromium ? { channel: "chromium" } : {});
   try {
@@ -863,6 +922,7 @@ async function check(engine, base) {
     console.log("mobile navigation, empty, corrupt and quota-limited storage passed");
     await checkBasics(browser, base);
     await checkGreeting(browser, base);
+    await checkShortcuts(browser, base);
   } finally {
     await browser.close();
   }

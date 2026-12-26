@@ -1371,10 +1371,28 @@ function toggleFavorite(id) {
   syncLibrary();
   const site = findSite(id);
   if (!site) return;
+  // Rendering replaces the star button, so remember which grid it was in
+  // (the same card can be in the pinned row and the library) to put focus
+  // back on that card's star afterwards.
+  const active = document.activeElement,
+    starCard = active?.closest?.(".website-card"),
+    hadStarFocus =
+      active?.classList.contains("card-star") && starCard?.dataset.siteId === id,
+    starGrid =
+      hadStarFocus && grids.favorites.contains(starCard)
+        ? grids.favorites
+        : grids.all;
   site.favorite = !site.favorite;
   if (!saveLibrary()) return;
   renderAll();
+  if (hadStarFocus) (cardStarButton(id, starGrid) || cardStarButton(id))?.focus();
   showToast(site.favorite ? `${site.name} added to favourites` : `${site.name} removed from favourites`);
+}
+
+function cardStarButton(id, grid = document) {
+  return [...grid.querySelectorAll(".website-card")]
+    .find((card) => card.dataset.siteId === id)
+    ?.querySelector(".card-star");
 }
 
 function cardMenuButton(id) {
@@ -1953,9 +1971,19 @@ cardMenu.addEventListener("keydown", (event) => {
 nav.addEventListener("click", (event) => {
   const button = event.target.closest(".category-button");
   if (!button) return;
+  // Rendering replaces the category buttons, so remember whether this one
+  // had keyboard focus to keep focus on the selected category afterwards.
+  const hadFocus = document.activeElement === button,
+    narrow = mobileSidebarQuery.matches,
+    sidebarWasOpen = sidebar.classList.contains("open");
   activeCategory = button.dataset.category;
   renderAll();
-  closeSidebar();
+  closeSidebar(hadFocus);
+  if (hadFocus && narrow && !sidebarWasOpen) menuButton.focus();
+  if (hadFocus && !narrow)
+    [...nav.querySelectorAll(".category-button")]
+      .find((item) => item.dataset.category === activeCategory)
+      ?.focus();
 });
 sortSelect.addEventListener("change", () => {
   sortMode = sortSelect.value;

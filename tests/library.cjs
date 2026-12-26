@@ -61,6 +61,54 @@ async function checkBasics(browser, base) {
     await p.locator("#websiteGrid .card-star").nth(1).click();
     assert.equal(await p.textContent("#favoritesCount"), "5 pinned");
 
+    // Starring and choosing a category rebuild the buttons, so keyboard
+    // focus has to be put back on the replacement button.
+    await seed([
+      site("alpha", { favorite: true }),
+      site("beta"),
+      site("gamma", { category: "Other" }),
+    ]);
+    const betaStar = p.locator(
+      '#websiteGrid article[data-site-id="beta"] .card-star',
+    );
+    const betaPinnedStar = p.locator(
+      '#favoritesGrid article[data-site-id="beta"] .card-star',
+    );
+    const focused = (locator) =>
+      locator.evaluate((element) => element === document.activeElement);
+    await betaStar.focus();
+    await p.keyboard.press("Enter");
+    assert.equal(await betaPinnedStar.count(), 1);
+    assert.equal(await focused(betaStar), true, "focus stays on the star");
+    await betaPinnedStar.focus();
+    await p.keyboard.press("Enter");
+    assert.equal(await betaPinnedStar.count(), 0);
+    assert.equal(await focused(betaStar), true, "focus stays on the star");
+    const otherCategory = p.locator('[data-category="Other"]');
+    await otherCategory.focus();
+    await p.keyboard.press("Enter");
+    assert.equal(
+      await focused(otherCategory),
+      true,
+      "focus stays on the category",
+    );
+    await p.setViewportSize({ width: 390, height: 844 });
+    await p.waitForFunction(
+      () => document.querySelector("#sidebar, .sidebar")?.inert,
+    );
+    await p.click("#menuButton");
+    await p.locator('[data-category="Testing"]').focus();
+    await p.keyboard.press("Enter");
+    assert.equal(
+      await p.evaluate(() => document.activeElement?.id),
+      "menuButton",
+    );
+    await p.setViewportSize({ width: 1280, height: 720 });
+    await p.waitForFunction(
+      () => !document.querySelector("#sidebar, .sidebar")?.inert,
+    );
+    console.log("focus after starring and choosing a category passed");
+
     // Search describes the category it looked in and offers the rest.
     await seed([site("alpha"), site("beta", { category: "Other" }), site("alphabet", { category: "Other" })]);
     await p.click('[data-category="Other"]');

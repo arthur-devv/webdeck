@@ -780,7 +780,7 @@ function bookmarkFolder(link) {
 function readBookmarks(html) {
   const links = [...new DOMParser().parseFromString(html, "text/html").querySelectorAll("a[href]")];
   const folders = new Map(),
-    known = new Set(websites.map((site) => site.url));
+    known = new Set(websites.map((site) => urlComparisonKey(site.url)));
   let repeated = 0;
   for (const link of links) {
     let url;
@@ -789,11 +789,12 @@ function readBookmarks(html) {
     } catch {
       continue; // bookmarklets, browser pages and addresses with credentials
     }
-    if (known.has(url)) {
+    const comparisonKey = urlComparisonKey(url);
+    if (known.has(comparisonKey)) {
       repeated++;
       continue;
     }
-    known.add(url);
+    known.add(comparisonKey);
     let name = bookmarkFolder(link);
     if (isReservedCategory(name)) name = "Bookmarks";
     name = resolveCategoryName(name);
@@ -842,10 +843,10 @@ function updateBookmarkCount() {
 }
 function addBookmarks() {
   syncLibrary();
-  const known = new Set(websites.map((site) => site.url));
+  const known = new Set(websites.map((site) => urlComparisonKey(site.url)));
   const added = checkedBookmarkFolders().flatMap((folder) =>
     folder.sites
-      .filter((site) => !known.has(site.url))
+      .filter((site) => !known.has(urlComparisonKey(site.url)))
       .map((site) =>
         cleanSite({
           ...site,
@@ -1716,6 +1717,21 @@ function completeUrl(value) {
 function typedUrl() {
   return completeUrl($("#siteUrl").value);
 }
+// Two addresses count as the same website when only the scheme, a leading
+// "www.", a trailing slash or an empty "#" differs. The key is only for
+// comparing: a saved address is never rewritten, because www.example.com
+// and example.com can be different websites. The path, query string, port
+// and any other subdomain still tell websites apart.
+function urlComparisonKey(value) {
+  try {
+    const url = new URL(value),
+      host = url.hostname.replace(/^www\./, ""),
+      path = url.pathname.replace(/\/+$/, "");
+    return `${host}${url.port ? `:${url.port}` : ""}${path}${url.search}${url.hash}`;
+  } catch {
+    return value;
+  }
+}
 function validateUrl(value) {
   try {
     const url = new URL(value);
@@ -1735,7 +1751,7 @@ form.addEventListener("submit", async (event) => {
     syncLibrary();
     if (!editingSite?.deleted && !checkEditedSite()) return;
     const url = validateUrl(typedUrl());
-    const duplicate = !editingSite && websites.find((site) => site.url === url);
+    const duplicate = !editingSite && websites.find((site) => urlComparisonKey(site.url) === urlComparisonKey(url));
     if (duplicate && !confirm(`${duplicate.name} is already in your library. Add it anyway?`)) return;
     const [uploadedIcon, uploadedArtwork] = await Promise.all([
       readImage($("#siteImageFile").files[0], { maxDimension: 256, quality: 0.85 }),

@@ -13,7 +13,7 @@ Choose **Library order** to rearrange cards. Drag the dotted handle before or af
 | 1–9 | Open the numbered visible result when outside an input or dialog |
 | ↑ ↓ Home End | Move between the items of an open card ••• menu. Esc or Tab closes it and returns to the ••• button |
 
-Use **Add website** with an address such as `example.com`. WebDeck adds `https://` when you leave it out, or `http://` for localhost. If the address is already in your library, it asks before adding a second card. The optional description appears on the card and is included in search. Type a new category or select one. All and Favourites are reserved. Remote artwork contacts its provider when displayed.
+Use **Add website** with an address such as `example.com`. WebDeck adds `https://` when you leave it out, or `http://` for localhost. If the address is already in your library, it asks before adding a second card. Addresses that differ only in `http`/`https`, a leading `www.`, a trailing slash or an empty `#` count as the same website for this question and for bookmark import, but the address you save is never changed. The optional description appears on the card and is included in search. Type a new category or select one. All and Favourites are reserved. Remote artwork contacts its provider when displayed.
 
 ## Logos
 

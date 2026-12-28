@@ -161,6 +161,38 @@ async function checkBasics(browser, base) {
     await p.waitForSelector("#siteDialog", { state: "hidden" });
     assert.equal((await read()).length, count + 1);
 
+    // Only http/https, a leading www., a trailing slash or an empty # may
+    // differ and still count as the same website; the saved address itself
+    // is never rewritten.
+    const variant = async (url, accept) => {
+      const asked = p.waitForEvent("dialog");
+      const filled = fill("Variant", url);
+      const question = await asked;
+      assert.match(question.message(), /already in your library/);
+      await (accept ? question.accept() : question.dismiss());
+      await filled;
+    };
+    await variant("http://www.example.com/#", false);
+    await p.click("#cancelSiteButton");
+    await variant("http://example.com/path/", false);
+    await p.click("#cancelSiteButton");
+    assert.equal((await read()).length, count + 1);
+    await variant("http://www.example.com/#", true);
+    await p.waitForSelector("#siteDialog", { state: "hidden" });
+    assert.equal((await read()).at(-1).url, "http://www.example.com/#");
+    // A different path, query string, port or subdomain is a different
+    // website and is added without asking.
+    for (const url of [
+      "https://example.com/other",
+      "https://example.com/?page=2",
+      "https://example.com:8443/",
+      "https://sub.example.com/",
+    ]) {
+      await fill("Distinct", url);
+      await p.waitForSelector("#siteDialog", { state: "hidden" });
+      assert.equal((await read()).at(-1).url, url);
+    }
+
     await fill("Described", "example.com/described", "Ferry timetable");
     await p.waitForSelector("#siteDialog", { state: "hidden" });
     await p.fill("#searchInput", "ferry");
@@ -195,6 +227,7 @@ async function checkBasics(browser, base) {
     <DL><p>
       <DT><A HREF="https://example.com/song">Song &amp; dance</A>
       <DT><A HREF="https://example.com/kept">Already saved</A>
+      <DT><A HREF="http://www.example.com/kept/#">Already saved, other spelling</A>
       <DT><A HREF="javascript:alert(1)">Bookmarklet</A>
     </DL><p>
     <DT><A HREF="https://example.com/after">After the folder</A>
@@ -202,7 +235,8 @@ async function checkBasics(browser, base) {
   <DT><H3>Recipes</H3><DD>Things to cook
   <DL><p>
     <DT><A HREF="https://example.com/soup">&lt;img src=x onerror=window.hacked=1&gt;</A><DD>Tasty
-    <DT><A HREF="https://example.com/bar">Repeated</A>
+    <DT><A HREF="http://www.example.com/bar/">Repeated, other spelling</A>
+    <DT><A HREF="https://example.com/kept?page=2">Same path, different query</A>
   </DL><p>
   <DT><H3>All</H3>
   <DL><p><DT><A HREF="https://example.com/reserved">Reserved</A></DL><p>
